@@ -69,6 +69,8 @@ dsh plugin --profile web add /absolute/path/to/dsh-toolkit
 只需要单个模块时，也可将已构建的 `packages/<module>` 目录作为独立 bundle 安装，包名见下表。
 如需独立包的 tarball，在仓库根运行 `pnpm --filter dsh-toolkit-session-panel pack`（替换为目标包名）。构建和打包均不生成源码映射。
 
+[长会话优化](packages/optimalize/README.md)（`dsh-toolkit-optimalize`）为 DSH `0.2.2-rc.5` 提供聊天滚动和历史读取缓存优化，独立安装。
+
 旧 `dsh-toolkit-task-monitor` 已改名为 `dsh-toolkit-session-panel`，旧 `dsh-toolkit-git-task-monitor` 组合包不再提供。切换时先从 profile 移除旧 bundle，再启用新版聚合包，或分别安装 `dsh-toolkit-git` 和 `dsh-toolkit-session-panel`。如有以 `dsh-toolkit-task-monitor` 为目标的 profile 覆盖，请将目标 ID 改为 `dsh-toolkit-session-panel`；历史记录不需要移动。
 
 ### 已经安装了十一个独立模块？

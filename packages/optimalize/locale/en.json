@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Long Session Optimization",
+    "description": "Reduce memory used by chat rendering and history reads."
+  }
+}

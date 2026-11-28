@@ -1,0 +1,12 @@
+- insert:
+    - id: dsh-toolkit-optimalize
+      name: dsh-toolkit-optimalize
+
+# Cordis replaces config wholesale. Retain the rc.5 Web/Desktop defaults
+# for SQLite and change only the size of the prepared-history cache.
+- id: session-query-sqlite
+  name: '@deepseek-ai/dsh-session-query-sqlite'
+  config:
+    path: ':memory:'
+    openAt: never
+    preparedSessionCacheSize: 1

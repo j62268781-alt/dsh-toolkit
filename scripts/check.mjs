@@ -5,6 +5,7 @@ import { readFile, readdir } from 'node:fs/promises'
 import { join } from 'node:path'
 import { Script } from 'node:vm'
 import { fileURLToPath, pathToFileURL } from 'node:url'
+import { PACKAGE_MODULES } from './package-layout.mjs'
 
 const root = fileURLToPath(new URL('../', import.meta.url))
 const run = (args) => {
@@ -30,8 +31,9 @@ assert.equal(typeof toolkit.apply, 'function')
 assert.deepEqual(toolkit.inject, [])
 assert.equal(manifest.dsh?.client, undefined, 'the aggregate package must not mount a duplicate client bundle')
 
-const moduleNames = ['boot', 'theme', 'archived', 'judgment', 'mobile', 'skills-mcp', 'notification', 'pet', 'hooks', 'remote', 'git', 'session-panel', 'worktrees']
-for (const name of moduleNames) {
+const aggregateDeps = manifest.dependencies ?? {}
+for (const { name, packageName, standaloneOnly } of PACKAGE_MODULES) {
+  assert.equal(aggregateDeps[packageName], standaloneOnly ? undefined : 'workspace:^')
   const moduleRoot = join(root, 'packages', name)
   const packageManifest = JSON.parse(await readFile(join(moduleRoot, 'package.json'), 'utf8'))
   assert.equal(packageManifest.name, `dsh-toolkit-${name}`)
@@ -45,8 +47,6 @@ for (const name of moduleNames) {
   assert.match(built, new RegExp(`id: "dsh-toolkit-${name}"`))
   new Script(built, { filename: `packages/${name}/lib/client.js` })
 }
-const aggregateDeps = manifest.dependencies ?? {}
-for (const name of moduleNames) assert.equal(aggregateDeps[`dsh-toolkit-${name}`], 'workspace:^')
 
 const client = await readFile(join(root, 'lib/client.js'), 'utf8')
 new Script(client, { filename: 'lib/client.js' })
