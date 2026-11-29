@@ -33,9 +33,15 @@ window.__ModuleLoader__.load({
     var import_react = require("react");
     var FLOW_SLOT = "conversation.chat.flow";
     var NODE_SLOT = "conversation.chat.node";
-    var MINIMUM_ROWS = 48;
+    var MINIMUM_ROWS = 16;
     var EDGE_ROWS = 4;
     var OVERSCAN_SCREENS = 2;
+    var lastNote;
+    function note(message) {
+      if (message === lastNote) return;
+      lastNote = message;
+      console.info(`[chat-scroll] ${message}`);
+    }
     var inject = ["slots"];
     function rowKey(entry) {
       return entry.kind === "group" || !entry.groupPart || entry.groupPart === "response" ? entry.key : JSON.stringify([entry.key, entry.groupPart]);
@@ -58,11 +64,18 @@ window.__ModuleLoader__.load({
           schedule.current?.();
         }, [props.entries]);
         (0, import_react.useLayoutEffect)(() => {
-          if (!active) return;
+          if (!active) {
+            if (enabled && !search && props.entries.length < MINIMUM_ROWS) note(`未启用：只有 ${props.entries.length} 行（阈值 ${MINIMUM_ROWS}）`);
+            return;
+          }
           const slot = marker.current?.parentElement;
           const column = slot?.closest("[data-chat-flow]");
           const viewport = slot?.closest("[data-conversation-scroll]");
-          if (!column || !viewport || slot.dataset.slot !== FLOW_SLOT) return;
+          if (!column || !viewport || slot.dataset.slot !== FLOW_SLOT) {
+            note(`未接管：找不到滚动容器（slot=${slot?.dataset.slot ?? "无"}）`);
+            return;
+          }
+          note(`已接管：${props.entries.length} 行，保留首尾各 ${EDGE_ROWS} 行 + 视口前后 ${OVERSCAN_SCREENS} 屏`);
           let pending = 0;
           let width = column.getBoundingClientRect().width;
           let previous = /* @__PURE__ */ new Map();
@@ -204,9 +217,20 @@ window.__ModuleLoader__.load({
           const candidate = ctx.slots.entriesOfSlot(FLOW_SLOT)[0];
           if (candidate === entry) return;
           restore();
-          if (candidate?.locale !== "chat" || !candidate.children?.[NODE_SLOT]) return;
+          if (!candidate) {
+            note(`未接管：槽位 ${FLOW_SLOT} 还没有条目`);
+            return;
+          }
+          if (candidate.locale !== "chat" || !candidate.children?.[NODE_SLOT]) {
+            note(`未接管：入口 locale=${candidate.locale ?? "无"}，node 槽=${candidate.children?.[NODE_SLOT] ? "有" : "无"}`);
+            return;
+          }
           const component = candidate.component;
-          if (!component || typeof component === "function" || component.$$typeof !== /* @__PURE__ */ Symbol.for("react.memo") || component.type?.name !== "ChatFlow") return;
+          if (!component || typeof component === "function" || component.$$typeof !== /* @__PURE__ */ Symbol.for("react.memo") || component.type?.name !== "ChatFlow") {
+            const shape = typeof component === "function" ? "function" : String(component?.type?.name ?? component?.$$typeof ?? "无");
+            note(`未接管：flow 组件形态变了（${shape}），没有匹配 memo(ChatFlow)`);
+            return;
+          }
           entry = candidate;
           original = component;
           wrapper = makeFlow(component.type, state);

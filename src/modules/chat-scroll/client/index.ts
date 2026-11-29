@@ -6,9 +6,22 @@ const NODE_SLOT = "conversation.chat.node";
 // 折叠阈值偏保守的代价是「远端行」的内存：视口前后各 3 屏、首尾各 8 行时，
 // 一个 300 步的会话仍要常驻约 20 屏内容。实测（296 步会话）把这三项收紧到
 // 2 屏 / 4 行后滚动锚点仍稳定（占位行保留高度），所以默认值按更省内存的一档取。
-const MINIMUM_ROWS = 48;
+// 行数是「分组后的行」，不是消息条数：一个 turn-process 行可能包着几十条消息和工具卡片，
+// 所以 296 步的会话只有 39 行。阈值取 16 —— 只要行数明显超过一屏可见量（约 8–10 行）
+// 折叠就有收益，48 会让这种「行少但每行很重」的会话永远用不上。
+const MINIMUM_ROWS = 16;
 const EDGE_ROWS = 4;
 const OVERSCAN_SCREENS = 2;
+
+// 装不上时这里是唯一的信号：宿主只暴露 slot 入口，注册形态一变（组件不再是
+// memo(ChatFlow)、locale 改名）本模块会静默变成空操作，而用户只会看到「没变快」。
+// 只在状态变化时各打一次，不随滚动刷屏。
+let lastNote: string | undefined;
+function note(message: string): void {
+  if (message === lastNote) return;
+  lastNote = message;
+  console.info(`[chat-scroll] ${message}`);
+}
 
 type Entry = { kind: string; key: string; groupPart?: string };
 type FlowProps = { entries: readonly Entry[] };
@@ -71,11 +84,18 @@ function makeFlow(useNativeRows: NativeFlow, state: FlowState): NativeFlow {
     }, [props.entries]);
 
     useLayoutEffect(() => {
-      if (!active) return;
+      if (!active) {
+        if (enabled && !search && props.entries.length < MINIMUM_ROWS) note(`未启用：只有 ${props.entries.length} 行（阈值 ${MINIMUM_ROWS}）`);
+        return;
+      }
       const slot = marker.current?.parentElement;
       const column = slot?.closest("[data-chat-flow]");
       const viewport = slot?.closest("[data-conversation-scroll]");
-      if (!column || !viewport || slot.dataset.slot !== FLOW_SLOT) return;
+      if (!column || !viewport || slot.dataset.slot !== FLOW_SLOT) {
+        note(`未接管：找不到滚动容器（slot=${slot?.dataset.slot ?? "无"}）`);
+        return;
+      }
+      note(`已接管：${props.entries.length} 行，保留首尾各 ${EDGE_ROWS} 行 + 视口前后 ${OVERSCAN_SCREENS} 屏`);
       let pending = 0;
       let width = column.getBoundingClientRect().width;
       let previous = new Map<string, Spacer>();
@@ -211,11 +231,22 @@ export function apply(ctx: ClientContext): void {
       const candidate = ctx.slots.entriesOfSlot(FLOW_SLOT)[0];
       if (candidate === entry) return;
       restore();
-      if (candidate?.locale !== "chat" || !candidate.children?.[NODE_SLOT]) return;
+      if (!candidate) {
+        note(`未接管：槽位 ${FLOW_SLOT} 还没有条目`);
+        return;
+      }
+      if (candidate.locale !== "chat" || !candidate.children?.[NODE_SLOT]) {
+        note(`未接管：入口 locale=${candidate.locale ?? "无"}，node 槽=${candidate.children?.[NODE_SLOT] ? "有" : "无"}`);
+        return;
+      }
       const component = candidate.component;
       // Keep native ownership of the child slots. DSH rc.5 declares them on this entry.
       if (!component || typeof component === "function" || component.$$typeof !== Symbol.for("react.memo")
-        || component.type?.name !== "ChatFlow") return;
+        || component.type?.name !== "ChatFlow") {
+        const shape = typeof component === "function" ? "function" : String(component?.type?.name ?? component?.$$typeof ?? "无");
+        note(`未接管：flow 组件形态变了（${shape}），没有匹配 memo(ChatFlow)`);
+        return;
+      }
       entry = candidate;
       original = component;
       wrapper = makeFlow(component.type, state);
