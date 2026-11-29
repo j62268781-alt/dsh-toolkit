@@ -201,7 +201,10 @@ export function apply(ctx, config) {
         singleEntryDisabled: true,
         cache: toolCache,
         namespace: () => patchFileOf(ctx),
-        catalogAuth: (server) => server.transport === 'stdio' ? undefined : oauth.catalogAuth(server.url),
+        // stdio 没有 OAuth 可言：子进程环境是 scrubbedParentEnv（剥掉凭据形状的名字）再叠
+        // config.env，而后者已经进了缓存指纹 —— 所以这里返回 null 表示「不需要凭据」，
+        // 而不是 undefined（undefined = 无法确认，一律不缓存，正是清单永不落盘的原因）。
+        catalogAuth: (server) => server.transport === 'stdio' ? null : oauth.catalogAuth(server.url),
         catalogIdentity: (server, auth) => catalogAuthorizationIdentity(serverMountConfig(server), { auth }),
         readCatalog: (server, agent, auth, signal) => catalogReader.read(agent?.ctx ?? ctx, serverMountConfig(server), { auth, signal }),
         createToolDefinition: mcpClient.createMcpToolDefinition,
@@ -847,9 +850,12 @@ export function apply(ctx, config) {
                 at: new Date().toISOString(),
                 observed: { servers: servers.map((s) => s.serverName) },
                 changed: { servers: serversChanged },
-                // Only the project tier is mounted by this plugin now: global rows are connected by
-                // the Loader, so counting them here would double-count what the Loader already owns.
+                // Only the project tier is mounted by this plugin as a real connection: global rows are
+                // owned here too, but lazily — `lazy` below shows what actually happened to them.
                 mounted: mountedCount,
+                // 懒加载的真实状态（idle / starting / connected + 清单来源 + 失败原因）。没有它，
+                // 「启动时到底连了没有」只能靠翻进程表猜。
+                lazy: lazy.snapshot(),
                 rootScope: Boolean(root && root !== ctx),
                 agents: [...agents.values()].map((entry) => ({ cwd: entry.cwd, mounted: stopsOf(entry).length })),
                 migration: { ...serverMigrationState },

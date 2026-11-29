@@ -28,12 +28,15 @@
  * ## 有缓存才懒，没缓存先连一次
  *
  * 第一次见到的服务器没有清单，代理就成了空壳：模型看不到任何工具，也就永远不会触发「首次调用」。
- * 缓存未命中时先读一次短连接的清单；不支持等价短连接的服务器走真实客户端预热。配置或授权变化
+ * 缓存未命中时先读一次短连接的清单；短连接不支持/读不到（典型是 stdio 的关闭确认超时）时，
+ * 用真客户端预热**一次**：连上、把工具抄进缓存、立刻断开 —— 绝不把连接留成常驻。配置或授权变化
  * 会撤掉旧代理。只在当前作用域把过期清单保留为发现提示；代理的执行总是重新查找真实工具。
  *
  * ## 已知取舍
  *
  *   · 工具清单是快照：服务器新增/删除了工具，面板要等到下一次真正连接才看得到；
+ *   · 预热带下来的清单按 `HARVEST_TTL_MS`（24h）复用；要立刻对齐服务器，用面板的
+ *     「刷新工具清单」；
  *   · 首次调用要多等一次握手（默认最多 30s，超时给明确错误并退回代理状态）；
  *   · 代理通过 `createMcpToolDefinition` 之外的包装转发**真实定义**的 `execute` / `output` /
  *     `projectContent`，所以图片、结构化结果这些由真实定义负责的行为不会退化。
@@ -45,6 +48,8 @@ import { isDeepStrictEqual } from 'node:util';
 import { catalogFresh } from './toolCache.js';
 import { SINGLE_ENTRY, singleEntryDefinition } from './singleEntry.js';
 export { createToolCache, cacheFile } from './toolCache.js';
+/** 兜底预热带下来的清单能复用多久。实时清单没有协议有效期，只当「发现提示」用。 */
+const HARVEST_TTL_MS = 24 * 60 * 60 * 1000;
 /**
  * 一台服务器的连接配置指纹。
  *
@@ -306,7 +311,16 @@ export function createLazyRuntime(deps) {
     };
     const liveTools = (state) => (state.hidden ? [...state.hidden.values()] : schemasOf(state.agent))
         .filter((schema) => typeof schema?.name === 'string' && schema.name.startsWith(toolPrefix(state.server.serverName)))
-        .map((schema) => ({ name: schema.name, description: String(schema.description ?? ''), parameters: schema.parameters ?? { type: 'object' } }));
+        .map((schema) => {
+        const prefix = toolPrefix(state.server.serverName);
+        return {
+            name: schema.name,
+            // 注册表里只留公开名；`put` 的磁盘校验要求 rawName 是字符串，缺了它整条缓存会被丢掉。
+            rawName: schema.name.slice(prefix.length),
+            description: String(schema.description ?? ''),
+            parameters: schema.parameters ?? { type: 'object' },
+        };
+    });
     const saveLive = (state, tools) => {
         const previous = state.catalog;
         const byName = (entries) => new Map(entries.map((tool) => [tool.name, tool]));
@@ -363,6 +377,34 @@ export function createLazyRuntime(deps) {
             throw new Error(`mcp-server "${serverName}" could not be mounted: ${String(error?.message ?? error)}`);
         }
     };
+    /**
+     * 兜底预热：短连接读不到清单时，用真客户端连一次，把工具抄进缓存后**立刻断开**。
+     *
+     * 以前这里直接 `await connect(state)` 就把连接留下了 —— 于是「懒加载」退化成「启动即起进程，
+     * 空闲十分钟后才回收」，Windows 上还叠着 uvx → uv → python 三层。抄清单只要一次握手，
+     * 抄完必须把子进程收回来，否则这层就白叫懒加载。
+     */
+    const harvest = async (state, identity, manual) => {
+        await connect(state);
+        if (!state.alive || state.status !== 'connected')
+            return;
+        const tools = liveTools(state);
+        const snapshot = { tools, capturedAt: now(), ttlMs: HARVEST_TTL_MS, cacheScope: null };
+        state.catalog = snapshot;
+        // 实时清单没有协议有效期，但让它跨重启复用才叫「按需启动」：指纹已经钉住
+        // command/args/env/headers，配置一变就换键。
+        if (tools.length > 0)
+            void cache.put(state.key, state.fingerprint, identity, snapshot, manual);
+        // 有调用正在进行时不能拆连接：让它留着，交给 sweep 按空闲回收。
+        if (state.activeCalls > 0) {
+            registerProxies(state);
+            return;
+        }
+        disposeProxies(state);
+        teardown(state);
+        registerProxies(state);
+        info(`mcp server ${state.server?.serverName}: catalog harvested (${tools.length} tools), disconnected`);
+    };
     const warm = (state, refresh = false) => {
         const epoch = state.epoch;
         const abort = new AbortController();
@@ -372,12 +414,14 @@ export function createLazyRuntime(deps) {
         state.error = '';
         const current = () => state.alive && state.epoch === epoch;
         const manual = state.server.manualToolCache === true;
+        let identity = null;
         const run = Promise.resolve().then(async () => {
+            state.warmError = '';
             try {
                 const auth = await deps.catalogAuth?.(state.server);
                 if (!current())
                     return;
-                const identity = deps.catalogIdentity?.(state.server, auth) ?? null;
+                identity = deps.catalogIdentity?.(state.server, auth) ?? null;
                 const hit = refresh ? null : cache.get(state.key, state.fingerprint, identity, manual, now());
                 if (hit !== null)
                     state.catalog = hit;
@@ -411,14 +455,17 @@ export function createLazyRuntime(deps) {
                     return;
                 }
             }
-            catch {
+            catch (error) {
                 if (!current())
                     return;
+                // 以前这里静默吞掉：外面只能看到「进程起来了」，看不出为什么没走缓存。
+                state.warmError = String(error?.message ?? error);
+                state.error = state.warmError;
             }
             state.protocolCatalog = false;
             state.catalog = null;
             void cache.drop(state.key);
-            await connect(state);
+            await harvest(state, identity, manual);
         });
         state.pending = run;
         const settle = () => {
@@ -445,7 +492,7 @@ export function createLazyRuntime(deps) {
         if (state === undefined) {
             state = {
                 server, agent: scopeKey === ROOT ? null : scopeKey, fingerprint: '', status: 'idle',
-                stops: new Map(), stop: null, fiber: null, pending: null, lastUsedAt: 0, error: '',
+                stops: new Map(), stop: null, fiber: null, pending: null, lastUsedAt: 0, error: '', warmError: '',
                 key: '', epoch: 0, alive: true, catalog: null, attempted: false, abort: null,
                 admissions: new WeakMap(), protocolCatalog: false, hidden: undefined, activeCalls: 0,
             };
@@ -459,6 +506,7 @@ export function createLazyRuntime(deps) {
         state.catalog = null;
         state.protocolCatalog = false;
         state.attempted = false;
+        state.warmError = '';
         void cache.drop(state.key);
     };
     const visibleStates = (agent) => {
@@ -719,7 +767,7 @@ export function createLazyRuntime(deps) {
                         capturedAt: '',
                         stale: false,
                         lastUsedAt: state.lastUsedAt === 0 ? '' : new Date(state.lastUsedAt).toISOString(),
-                        error: state.error,
+                        error: state.error || state.warmError,
                     };
                     const cached = state.catalog;
                     if (cached !== null) {

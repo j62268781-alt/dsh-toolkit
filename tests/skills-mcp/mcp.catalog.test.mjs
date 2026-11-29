@@ -76,13 +76,14 @@ test('rejects a repeating cursor, duplicate tool names, and a concurrent tools/l
   }
 })
 
-test('uses exact configured HTTP headers or scrubbed stdio without treating either as persist-safe', async () => {
+test('keeps credentialed HTTP catalogs out of the cache but treats a plain stdio mount as anonymous', async () => {
   const h = harness({ tools: false })
   const headers = { Authorization: 'Bearer fixture' }
   assert.equal((await h.read({ ...http, headers })).authorizationIdentity, null)
   assert.deepEqual(h.transports[0][1], { requestInit: { headers } })
   const stdio = { transport: 'stdio', command: 'fixture', args: ['--test'], cwd: '/mount', env: { PATH: '/mount/bin' } }
-  assert.equal((await h.read(stdio, {})).authorizationIdentity, null)
+  // 子进程环境是 scrubbedParentEnv + config.env，后者已进指纹；stdio 因此可以跨重启复用清单。
+  assert.equal((await h.read(stdio, {})).authorizationIdentity, 'anonymous')
   assert.deepEqual(h.transports[1][0], { command: 'fixture', args: ['--test'], cwd: '/mount', env: { PATH: '/mount/bin', HOME: '/home' } })
 })
 

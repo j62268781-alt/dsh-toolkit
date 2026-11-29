@@ -199,14 +199,15 @@ test('旧版磁盘格式即使指纹匹配也不重放', async () => {
   }
 })
 
-test('无法短连接读取清单时，attach 只预热一次并报告实时清单', async () => {
+test('无法短连接读取清单时，只预热一次、抄完清单立刻断开，并让下次启动命中缓存', async () => {
   const registry = createRegistry()
   const { mount, mounts } = createMount(registry, registry.tools)
-  const cache = createToolCache({ file: join(home, 'warm.json') })
+  const file = join(home, 'warm.json')
+  const cache = createToolCache({ file })
   await cache.load()
   const runtime = createLazyRuntime({
     ctx: { tools: registry.tools }, cache, createToolDefinition, mount, catalogIdentity,
-    readCatalog: async () => { throw new Error('catalog credentials not verified') },
+    readCatalog: async () => { throw new Error('catalog transport closure was not confirmed') },
     now: () => capturedAt, sleepMs: 1,
   })
   runtime.attach(null, [server()])
@@ -215,11 +216,31 @@ test('无法短连接读取清单时，attach 只预热一次并报告实时清�
   await settle()
 
   assert.equal(mounts.length, 1, '无法读取短连接清单 → 只预热一次')
-  assert.equal(runtime.snapshot().alpha.state, 'connected')
+  // 关键：抄完必须断开。以前这里留在 connected，于是「懒加载」变成「启动即起进程」。
+  assert.equal(runtime.snapshot().alpha.state, 'idle')
   assert.equal(runtime.snapshot().alpha.cachedTools, 1)
   assert.equal(runtime.snapshot().alpha.capturedAt, new Date(capturedAt).toISOString())
+  assert.equal(runtime.snapshot().alpha.error, 'catalog transport closure was not confirmed')
+  assert.ok(registry.definitions.has('mcp__alpha__search'), '抄下来的清单仍然注册了代理')
   runtime.dispose()
   await cache.flush()
+
+  // 下一次启动：磁盘缓存命中，一次连接都不该发生。
+  const reloaded = createToolCache({ file })
+  await reloaded.load()
+  const secondRegistry = createRegistry()
+  const second = createMount(secondRegistry, secondRegistry.tools)
+  const restarted = createLazyRuntime({
+    ctx: { tools: secondRegistry.tools }, cache: reloaded, createToolDefinition, mount: second.mount, catalogIdentity,
+    readCatalog: async () => { throw new Error('must not read the catalog again') },
+    now: () => capturedAt, sleepMs: 1,
+  })
+  restarted.attach(null, [server()])
+  await settle()
+  assert.equal(second.mounts.length, 0, '预热带下来的清单让第二次启动完全不起进程')
+  assert.equal(restarted.snapshot().alpha.state, 'idle')
+  assert.ok(secondRegistry.definitions.has('mcp__alpha__search'))
+  restarted.dispose()
 })
 
 test('有缓存的服务器只注册同名代理，一次连接都不发生', async () => {
