@@ -2374,6 +2374,7 @@ window.__ModuleLoader__.load({
           install(() => {
             if (typeof window === "undefined") return void 0;
             const unlock = () => {
+              if (settingsSource.getSnapshot().soundEnabled === false) return;
               try {
                 const context = player.contextOf();
                 if (context.state === "suspended") void context.resume();

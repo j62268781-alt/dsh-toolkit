@@ -612,6 +612,11 @@ export default function createNotification(require) {
       install(() => {
         if (typeof window === 'undefined') return undefined
         const unlock = () => {
+          // 关掉提示音时不要为了解锁白建一个 AudioContext：宿主一旦建了它，
+          // AudioService 就得常驻（实测新起约 60MB 私有 / 149MB 工作集），
+          // 而它只有提示音要播时才有用。监听器保持挂着，等用户重新开启音效后
+          // 的下一次手势再解锁。
+          if (settingsSource.getSnapshot().soundEnabled === false) return
           try {
             const context = player.contextOf()
             if (context.state === 'suspended') void context.resume()
