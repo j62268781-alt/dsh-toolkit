@@ -34,8 +34,8 @@ window.__ModuleLoader__.load({
     var FLOW_SLOT = "conversation.chat.flow";
     var NODE_SLOT = "conversation.chat.node";
     var MINIMUM_ROWS = 48;
-    var EDGE_ROWS = 8;
-    var OVERSCAN_SCREENS = 3;
+    var EDGE_ROWS = 4;
+    var OVERSCAN_SCREENS = 2;
     var inject = ["slots"];
     function rowKey(entry) {
       return entry.kind === "group" || !entry.groupPart || entry.groupPart === "response" ? entry.key : JSON.stringify([entry.key, entry.groupPart]);

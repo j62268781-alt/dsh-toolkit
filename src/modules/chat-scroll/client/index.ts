@@ -3,9 +3,12 @@ import type { ReactNode } from "react";
 
 const FLOW_SLOT = "conversation.chat.flow";
 const NODE_SLOT = "conversation.chat.node";
+// 折叠阈值偏保守的代价是「远端行」的内存：视口前后各 3 屏、首尾各 8 行时，
+// 一个 300 步的会话仍要常驻约 20 屏内容。实测（296 步会话）把这三项收紧到
+// 2 屏 / 4 行后滚动锚点仍稳定（占位行保留高度），所以默认值按更省内存的一档取。
 const MINIMUM_ROWS = 48;
-const EDGE_ROWS = 8;
-const OVERSCAN_SCREENS = 3;
+const EDGE_ROWS = 4;
+const OVERSCAN_SCREENS = 2;
 
 type Entry = { kind: string; key: string; groupPart?: string };
 type FlowProps = { entries: readonly Entry[] };
