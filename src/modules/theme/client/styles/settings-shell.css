@@ -339,13 +339,12 @@ html :is([data-shortcut-modal="settings"], [data-sk-settings-snapshot])[data-sk-
   padding: 24px 32px 32px;
 }
 
-:is([data-shortcut-modal="settings"], [data-sk-settings-snapshot]) > [class*="_options"] > div > *,
-:is([data-shortcut-modal="settings"], [data-sk-settings-snapshot]) > [class*="_content"] > [class*="_options"] > div > * {
-  max-width: 960px;
-  /* Centre the reading column so the left/right gutters stay even on wide
-     windows instead of leaving all slack on the right. */
-  margin-inline: auto;
-}
+/* 内容列宽度契约：靠左、占满内容列。
+   这条契约曾经写成 `> div > * { max-width: 960px; margin-inline: auto }`，但该层是
+   `display: contents` 的 slot 包装，不生成盒子，规则从未生效 —— 账户页于是满宽、
+   自带 960/760 的页面靠左、`.smp-page` 靠 align-items:center 居中，三种宽度同时存在。
+   现在各页面删掉自己的上限，官方 section 根（模型/Agent 预设/远程连接都是 720）
+   由 settings-nav.ts 在 DOM 层归零；这里不再声明任何宽度。 */
 
 :is([data-shortcut-modal="settings"], [data-sk-settings-snapshot]) > [class*="_content"] > [class*="_header"] > [class*="_close"] {
   width: 32px;

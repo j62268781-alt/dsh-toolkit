@@ -1,6 +1,6 @@
 /* 面板自己当查询容器：行间距与预览高度跟着**面板宽度**收，而不是跟着窗口收 —— 面板
  * 可以比窗口窄得多（侧栏、分栏）。 */
-.boot-page { box-sizing: border-box; width: 100%; max-width: 960px; color: var(--dsw-alias-label-primary); display: flex; flex-direction: column; gap: 24px; container-type: inline-size; }
+.boot-page { box-sizing: border-box; width: 100%; color: var(--dsw-alias-label-primary); display: flex; flex-direction: column; gap: 24px; container-type: inline-size; }
 .boot-preview-section { min-width: 0; }
 .boot-preview-title { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 10px; }
 .boot-preview-title h3 { margin: 0; font-size: 14px; line-height: 20px; font-weight: 500; }

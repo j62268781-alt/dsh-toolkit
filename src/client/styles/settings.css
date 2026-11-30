@@ -1,5 +1,7 @@
 /* Identical settings rules. Keep module selectors to preserve specificity and overrides. */
-.ab-page>*,.jdg-page>*,.smp-page>*{width:100%;max-width:960px}
+/* 内容列宽度由设置壳统一（靠左、占满），页面自己不再设上限：写出 960 只会让同一列里
+ * 有的页面满宽、有的页面 960、有的 760，正是「设置页宽度不统一」的来源。 */
+.ab-page>*,.jdg-page>*,.smp-page>*{width:100%}
 /* Page headings match DSH AgentPresetSection: inherited line height and a 12px title/intro gap. */
 .ab-button,.jdg-button,.smp-button{box-sizing:border-box;display:inline-flex;align-items:center;justify-content:center;gap:4px;height:32px;padding:0 14px;border:.5px solid transparent;border-radius:var(--dsw-radius-md);background:transparent;color:var(--dsw-alias-label-primary);font:inherit;font-size:13px;cursor:pointer;flex:none}
 .ab-button:hover:not(:disabled),.jdg-button:hover:not(:disabled),.smp-button:hover:not(:disabled){background:var(--dsw-alias-interactive-bg-hover)}

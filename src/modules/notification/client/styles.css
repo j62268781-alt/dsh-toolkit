@@ -2,7 +2,7 @@
  * 这里只留通知自己的控件：开关、下拉、按钮、声音试听。 */
 /* 面板自己当查询容器：下拉与音量条的收窄跟着**面板宽度**，而不是窗口宽度。 */
 .ntf-page { box-sizing: border-box; width: 100%; color: var(--dsw-alias-label-primary); display: flex; flex-direction: column; gap: 24px; container-type: inline-size; }
-.ntf-page > * { width: 100%; max-width: 960px; }
+.ntf-page > * { width: 100%; }
 .ntf-selectSound { width: 156px; }
 .ntf-button:focus-visible, .ntf-switch:focus-visible { outline: var(--dsw-focus-ring-width, 2px) solid var(--dsw-focus-ring-color, var(--dsw-alias-state-business-primary)); outline-offset: 2px; }
 .ntf-range:disabled, .ntf-switch:disabled, .ntf-button:disabled { opacity: 0.5; cursor: not-allowed; }

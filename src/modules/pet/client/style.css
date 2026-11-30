@@ -1,5 +1,5 @@
 /* 面板自己当查询容器：滑杆与预览图是否收窄，取决于**面板有多宽**，而不是窗口有多宽。 */
-.pet-page { box-sizing: border-box; color: var(--dsw-alias-label-primary); font-size: 13px; padding-bottom: 24px; max-width: 960px; container-type: inline-size; }
+.pet-page { box-sizing: border-box; color: var(--dsw-alias-label-primary); font-size: 13px; padding-bottom: 24px; container-type: inline-size; }
 .pet-section { margin-top: 24px; }
 .pet-sectionHeader { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin-bottom: 10px; }
 .pet-sectionHeader h3 { margin: 0; }

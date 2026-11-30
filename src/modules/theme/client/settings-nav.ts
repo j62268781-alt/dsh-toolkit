@@ -7,6 +7,40 @@ const PANEL = '[data-shortcut-modal="settings"]';
 const NAV_LIST = '[class*="_navList"]';
 const NAV_CELL = '[class*="_navCell"]';
 const NAV_ID = "sk-settings-nav";
+/** Marks a section root whose width cap this module already cleared. */
+const FULL_WIDTH = "data-sk-full-width";
+
+/**
+ * 设置页各 section 的根元素统一「靠左、占满内容列」。
+ *
+ * 页面自己声明宽度上限是三种宽度的来源：账户页没有上限（满宽）、本仓库的面板写
+ * 960/760、官方「模型 / Agent 预设 / 远程连接」写 720。既然设置壳的契约是占满，
+ * 上限就必须在最外层被归零 —— 但 CSS 选择器跨不过 `display: contents` 的 slot
+ * 包装（它们把子节点提到父级布局里，自己不留盒子），所以只能在这里沿包装向下找到
+ * 真正的布局子节点，再清掉它的 max-width。
+ *
+ * 元素带 `data-sk-full-width` 后不再重复处理：React 不拥有这个 inline style，重渲染
+ * 不会把它冲掉，反复 setProperty 只会制造无意义的样式失效。
+ */
+function normalizeSectionWidth(panel: Element) {
+  const options = panel.querySelector('[class*="_options"]');
+  if (options === null) return;
+  const roots: Element[] = [];
+  const collect = (element: Element) => {
+    for (const child of element.children) {
+      if (child.hasAttribute(FULL_WIDTH)) continue;
+      if (getComputedStyle(child).display === "contents") { collect(child); continue; }
+      roots.push(child);
+    }
+  };
+  collect(options);
+  for (const root of roots) {
+    const styled = root as HTMLElement;
+    if (styled.style === undefined) continue;
+    styled.style.setProperty("max-width", "none");
+    root.setAttribute(FULL_WIDTH, "");
+  }
+}
 /** 分组参照 Qoder 的设置导航：个人 / 集成 / 连接 / 归档管理。
  *  ids 的顺序就是组内顺序；没列到的 section 落进「其他设置」，新模块忘了登记也不会消失。 */
 const GROUPS = [
@@ -318,6 +352,7 @@ export function installSettingsNav(ctx: any = {}) {
       actions = installSettingsActions(panel, toolbar);
       motion.enter(panel);
     }
+    normalizeSectionWidth(next);
     grouped.sync();
     actions.sync();
   };

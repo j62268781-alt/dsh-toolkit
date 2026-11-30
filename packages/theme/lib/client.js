@@ -1382,13 +1382,12 @@ window.__ModuleLoader__.load({
       padding: 24px 32px 32px;
     }
 
-    :is([data-shortcut-modal="settings"], [data-sk-settings-snapshot]) > [class*="_options"] > div > *,
-    :is([data-shortcut-modal="settings"], [data-sk-settings-snapshot]) > [class*="_content"] > [class*="_options"] > div > * {
-      max-width: 960px;
-      /* Centre the reading column so the left/right gutters stay even on wide
-         windows instead of leaving all slack on the right. */
-      margin-inline: auto;
-    }
+    /* 内容列宽度契约：靠左、占满内容列。
+       这条契约曾经写成 \`> div > * { max-width: 960px; margin-inline: auto }\`，但该层是
+       \`display: contents\` 的 slot 包装，不生成盒子，规则从未生效 —— 账户页于是满宽、
+       自带 960/760 的页面靠左、\`.smp-page\` 靠 align-items:center 居中，三种宽度同时存在。
+       现在各页面删掉自己的上限，官方 section 根（模型/Agent 预设/远程连接都是 720）
+       由 settings-nav.ts 在 DOM 层归零；这里不再声明任何宽度。 */
 
     :is([data-shortcut-modal="settings"], [data-sk-settings-snapshot]) > [class*="_content"] > [class*="_header"] > [class*="_close"] {
       width: 32px;
@@ -3779,6 +3778,29 @@ window.__ModuleLoader__.load({
     var NAV_LIST = '[class*="_navList"]';
     var NAV_CELL = '[class*="_navCell"]';
     var NAV_ID = "sk-settings-nav";
+    var FULL_WIDTH = "data-sk-full-width";
+    function normalizeSectionWidth(panel) {
+      const options = panel.querySelector('[class*="_options"]');
+      if (options === null) return;
+      const roots = [];
+      const collect = (element4) => {
+        for (const child of element4.children) {
+          if (child.hasAttribute(FULL_WIDTH)) continue;
+          if (getComputedStyle(child).display === "contents") {
+            collect(child);
+            continue;
+          }
+          roots.push(child);
+        }
+      };
+      collect(options);
+      for (const root of roots) {
+        const styled = root;
+        if (styled.style === void 0) continue;
+        styled.style.setProperty("max-width", "none");
+        root.setAttribute(FULL_WIDTH, "");
+      }
+    }
     var GROUPS = [
       { title: "个人", ids: ["account", "general", "theme", "boot", "desktop-pet", "notification", "models"] },
       { title: "集成", ids: ["plugins", "agent-presets", "skills-mcp", "judgment", "hooks", "git", "worktrees", "browser"] },
@@ -4070,6 +4092,7 @@ window.__ModuleLoader__.load({
           actions = installSettingsActions(panel, toolbar);
           motion.enter(panel);
         }
+        normalizeSectionWidth(next);
         grouped.sync();
         actions.sync();
       };
