@@ -5,6 +5,7 @@ import {
   syncAriaInvalid,
 } from '../components/form.js'
 import { hasInjectedPath } from '../components/card.jsx'
+import { toast } from '../../../../client/ui/toast.js'
 
 /** DOM-id namespace for this form's controls and their error slots. */
 const PREFIX = 'smp-server'
@@ -27,8 +28,60 @@ export function serverFormView({
     />,
     true,
   )
+  /**
+   * 请求头按「一行一个 KEY: VALUE」存储，编辑时拆成 key/value 两个输入框；
+   * 末尾永远留一个空行，填完自动多出一行，不需要单独的「添加」按钮（与官方一致）。
+   */
+  const headerPairs = () => {
+    const rows = String(draft.headers ?? '')
+      .split('\n')
+      .map((line) => line.trim())
+      .filter((line) => line !== '')
+      .map((line) => {
+        const colon = line.indexOf(':')
+        const equals = line.indexOf('=')
+        const at = colon >= 0 && (equals < 0 || colon < equals) ? colon : equals
+        return at < 0
+          ? { key: line, value: '' }
+          : { key: line.slice(0, at).trim(), value: line.slice(at + 1).trim() }
+      })
+    rows.push({ key: '', value: '' })
+    return rows
+  }
+  const writeHeaderRows = (rows: any) => {
+    setDraft({
+      ...draft,
+      headers: rows.filter((row: any) => String(row.key ?? '').trim() !== '')
+        .map((row: any) => `${String(row.key).trim()}: ${String(row.value ?? '').trim()}`)
+        .join('\n'),
+    })
+  }
+
   const save = () => {
     if (busy || pending) return
+    if (simple) {
+      // 官方弹窗用 toast 报缺项：表单上不铺红字与红框，弹窗宽度也不会因为错误文案跳动。
+      const name = String(draft.serverName ?? '').trim()
+      if (!/^[A-Za-z0-9_-]{1,32}$/.test(name)) {
+        toast.error('请填写名称（1–32 位字母、数字、_ 或 -）')
+        return
+      }
+      const stdioDraft = (draft.transport ?? 'streamable-http') === 'stdio'
+      if (stdioDraft && String(draft.command ?? '').trim() === '') {
+        toast.error('请填写命令')
+        return
+      }
+      if (!stdioDraft && String(draft.url ?? '').trim() === '') {
+        toast.error('请填写 URL')
+        return
+      }
+      if (!stdioDraft && draft.auth === 'token' && String(draft.token ?? '').trim() === '') {
+        toast.error('请填写 Bearer Token，或把认证方式改成「无」')
+        return
+      }
+      onSave()
+      return
+    }
     const issues = serverDraftIssues(draft)
     if (compact && scopeDraft.custom && !scopeDraft.value.trim()) {
       issues.push({ key: "scope", message: "请填写工作区路径" })
@@ -58,7 +111,20 @@ export function serverFormView({
               <span className="smp-fieldError" id={fieldErrorId(PREFIX, "serverName")} hidden />
             </>
           ))}
-          {field("传输", (
+          {simple && primitives?.SegmentedControl !== undefined ? field("传输", (
+            <primitives.SegmentedControl
+              id="smp-mcp-transport" label="传输方式" value={draft.transport ?? 'streamable-http'}
+              options={[{ value: 'stdio', label: '本地命令' }, { value: 'streamable-http', label: 'URL' }]}
+              onChange={(transport: string) => {
+                const blank = String(draft.command ?? '').trim() === ''
+                setDraft({
+                  ...draft,
+                  transport,
+                  command: transport === 'stdio' && blank ? HINTS.command : draft.command,
+                })
+              }}
+            />
+          ), true) : field("传输", (
             <select
               className="smp-select"
               value={draft.transport ?? "streamable-http"}
@@ -213,7 +279,7 @@ export function serverFormView({
                   <primitives.SegmentedControl
                     id="smp-mcp-auth" label="认证方式" value={draft.auth ?? 'none'}
                     options={[{ value: 'none', label: '无' }, { value: 'token', label: 'Bearer Token' }, { value: 'oauth', label: 'OAuth' }]}
-                    onChange={(next) => setDraft({ ...draft, auth: next })}
+                    onChange={(next: string) => setDraft({ ...draft, auth: next })}
                   />
                 ) : (
                   <select className="smp-select" value={draft.auth ?? 'none'} onChange={(e) => setDraft({ ...draft, auth: e.target.value })}>
@@ -237,7 +303,40 @@ export function serverFormView({
                   <input className="smp-input" value={draft.oauthScope ?? ''} onChange={(e) => setDraft({ ...draft, oauthScope: e.target.value })} />
                 ))}
               </> : null}
-              {secretField(stdio ? "env" : "headers")}
+              {stdio ? secretField("env") : field("请求头", (
+                <div className="smp-kvRows">
+                  {headerPairs().map((row: any, index: number) => (
+                    <div className="smp-kvRow" key={index}>
+                      <input
+                        className="smp-input" placeholder="Key" aria-label={`请求头 ${index + 1} 的名称`}
+                        value={row.key}
+                        onChange={(event) => {
+                          const rows = headerPairs()
+                          rows[index] = { ...row, key: event.target.value }
+                          writeHeaderRows(rows)
+                        }}
+                      />
+                      <input
+                        className="smp-input" placeholder="Value" aria-label={`请求头 ${index + 1} 的值`}
+                        value={row.value}
+                        onChange={(event) => {
+                          const rows = headerPairs()
+                          rows[index] = { ...row, value: event.target.value }
+                          writeHeaderRows(rows)
+                        }}
+                      />
+                      {row.key === '' ? null : (
+                        <button
+                          type="button" className="smp-kvRemove" aria-label={`删除请求头 ${row.key}`}
+                          onClick={() => writeHeaderRows(headerPairs().filter((_, at) => at !== index))}
+                        >
+                          ×
+                        </button>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              ), true)}
             </>
           ) : compact ? (
             <details className="smp-addServerExtras" key={stdio ? "stdio-extras" : "http-extras"}>

@@ -38,6 +38,13 @@
 /* 描述：多行、随内容长高，和正文一样只到上限再滚。 */
 .smp-descInput{height:auto;min-height:64px;max-height:180px;padding:8px 10px;line-height:1.55;font-size:13px;width:100%;resize:vertical;field-sizing:content}
 
+/* 请求头：一行一个 key/value 输入对，末尾空行等于「再加一行」。 */
+.smp-kvRows{display:flex;flex-direction:column;gap:6px}
+.smp-kvRow{display:flex;align-items:center;gap:6px}
+.smp-kvRow .smp-input{flex:1 1 0;min-width:0}
+.smp-kvRemove{flex:none;width:24px;height:24px;padding:0;border:0;border-radius:var(--dsw-radius-sm);background:transparent;color:var(--dsw-alias-label-tertiary);cursor:pointer;font-size:16px;line-height:1}
+.smp-kvRemove:hover{background:var(--dsw-alias-interactive-bg-hover);color:var(--dsw-alias-label-primary)}
+
 /* MCP 卡片与技能卡片同一套外观（`.smp-card` 的描边/圆角/内边距 + `.smp-cards` 的
    14px 间距）；这里只补两件技能卡片没有的东西：48px 图标框与单行摘要。 */
 .smp-cardIcon{display:inline-flex;flex:none;align-items:center;justify-content:center;width:48px;height:48px;border:.5px solid var(--dsw-alias-border-l3);border-radius:var(--dsw-radius-lg);color:var(--dsw-alias-label-secondary)}
