@@ -10,11 +10,11 @@
  * filters nothing.
  */
 
-/** Build the filter row. */
-export function filterRow({ query, onQuery, placeholder, actions = null }) {
+/** Build the filter row. `search: false` renders only the action (MCP 段交回官方后不需要过滤框)。 */
+export function filterRow({ query, onQuery, placeholder, actions = null, search = true }) {
   return (
     <div className="smp-filterRow" key="filter">
-      <div className="smp-search" key="search">
+      {search === false ? null : <div className="smp-search" key="search">
         <span className="smp-searchIcon" key="i">
           <svg width={16} height={16} viewBox="0 0 16 16" fill="none" aria-hidden="true">
             <path
@@ -30,7 +30,7 @@ export function filterRow({ query, onQuery, placeholder, actions = null }) {
           value={query}
           onChange={(event) => onQuery(event.target.value)}
         />
-      </div>
+      </div>}
 
       {actions}
     </div>

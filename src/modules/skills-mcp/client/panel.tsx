@@ -29,7 +29,6 @@ import { serverFormView } from './views/serverForm.jsx'
 import { importCardView } from './views/importCard.jsx'
 import { listCardView } from './views/listCard.jsx'
 import { profileCardView } from './views/profileCard.jsx'
-import { recommendedGroup } from './views/recommended.jsx'
 import { settingsStyles } from '../../../client/styles/settings.js'
 import { Tag } from '../../../client/ui/components/tag/index.jsx'
 import { createLatestTask } from '../../../client/latest-task.js'
@@ -67,9 +66,6 @@ export function createPanel(React, primitives) {
      */
     const officialMode = pluginManager !== undefined
     const openConnectors = props.pluginNavigation?.openList
-    // 「推荐连接器」的装/开状态：与插件页同源的实时查询，而不是写死一份。
-    const [bundles, setBundles] = useState([])
-    const [bundleBusy, setBundleBusy] = useState(false)
     const [query, setQuery] = useState('')
     const [expanded, setExpanded] = useState('')
     const [menuFor, setMenuFor] = useState('')
@@ -572,31 +568,6 @@ export function createPanel(React, primitives) {
       )
     }
 
-    const reloadBundles = () => {
-      try {
-        const task = pluginManager?.listBundles?.()
-        if (task !== undefined && typeof task.then === 'function') {
-          task.then((rows) => { if (Array.isArray(rows)) setBundles(rows) }).catch(() => {})
-        }
-      } catch { /* Remote 不可用：整组不渲染 */ }
-    }
-    useEffect(() => {
-      if (tab !== 'mcp' || pluginManager === undefined) return undefined
-      reloadBundles()
-      return undefined
-    }, [tab, pluginManager])
-    const toggleBundle = (connector, next) => {
-      setBundleBusy(true)
-      try {
-        const task = pluginManager?.setBundleEnabled?.(connector.packageName, next)
-        if (task !== undefined && typeof task.then === 'function') {
-          task.then(() => { reloadBundles() }).catch(() => {}).finally(() => { setBundleBusy(false) })
-          return
-        }
-      } catch { /* 落到下面的解锁 */ }
-      setBundleBusy(false)
-    }
-
     const head = pageHead()
 
     const tabs = tabStrip({
@@ -661,6 +632,8 @@ export function createPanel(React, primitives) {
       onQuery: setQuery,
       placeholder: tab === 'mcp' ? '搜索名称' : '搜索技能名称',
       actions: tab === 'mcp' ? mcpAddButton() : skillsAddButton(),
+      // MCP 段交回官方后不再需要过滤框：服务器在官方页管理，这里只展示与跳转。
+      search: !(officialMode && tab === 'mcp'),
     })
 
     function needsAuthNote(serverName, tier, scope) {
@@ -1222,10 +1195,6 @@ export function createPanel(React, primitives) {
     const addingServer = editing?.kind === "mcp" && editing.id === undefined
     const addServerForm = addingServer ? serverForm({ tier: editing.tier }) : null
     const mcpSections = [
-      recommendedGroup({
-        bundles, busy: bundleBusy, switchControl, onToggle: toggleBundle,
-        available: pluginManager !== undefined,
-      }),
       <div className="smp-customHead" key="customHead">
         <h3 className="smp-recommendTitle">自定义服务器</h3>
         <span className="smp-recommendHint">profile 里的 MCP 行；改动写回 cordis.patch.yml（自动备份）</span>
