@@ -29,6 +29,7 @@ import { serverFormView } from './views/serverForm.jsx'
 import { importCardView } from './views/importCard.jsx'
 import { listCardView } from './views/listCard.jsx'
 import { profileCardView } from './views/profileCard.jsx'
+import { recommendedGroup } from './views/recommended.jsx'
 import { settingsStyles } from '../../../client/styles/settings.js'
 import { Tag } from '../../../client/ui/components/tag/index.jsx'
 import { createLatestTask } from '../../../client/latest-task.js'
@@ -58,6 +59,10 @@ export function createPanel(React, primitives) {
     const form = props.form
     const { tick, refresh } = useFormSnapshot(React, form)
     const [tab, setTab] = useState('mcp')
+    const pluginManager = props.pluginManager
+    // 「推荐连接器」的装/开状态：与插件页同源的实时查询，而不是写死一份。
+    const [bundles, setBundles] = useState([])
+    const [bundleBusy, setBundleBusy] = useState(false)
     const [query, setQuery] = useState('')
     const [expanded, setExpanded] = useState('')
     const [menuFor, setMenuFor] = useState('')
@@ -558,6 +563,31 @@ export function createPanel(React, primitives) {
           ) : null}
         </span>
       )
+    }
+
+    const reloadBundles = () => {
+      try {
+        const task = pluginManager?.listBundles?.()
+        if (task !== undefined && typeof task.then === 'function') {
+          task.then((rows) => { if (Array.isArray(rows)) setBundles(rows) }).catch(() => {})
+        }
+      } catch { /* Remote 不可用：整组不渲染 */ }
+    }
+    useEffect(() => {
+      if (tab !== 'mcp' || pluginManager === undefined) return undefined
+      reloadBundles()
+      return undefined
+    }, [tab, pluginManager])
+    const toggleBundle = (connector, next) => {
+      setBundleBusy(true)
+      try {
+        const task = pluginManager?.setBundleEnabled?.(connector.packageName, next)
+        if (task !== undefined && typeof task.then === 'function') {
+          task.then(() => { reloadBundles() }).catch(() => {}).finally(() => { setBundleBusy(false) })
+          return
+        }
+      } catch { /* 落到下面的解锁 */ }
+      setBundleBusy(false)
     }
 
     const head = pageHead()
@@ -1171,11 +1201,19 @@ export function createPanel(React, primitives) {
       </ul>
     )
 
-    const mcpSummary = `共 ${mcpRows.length} 个 · 作用域见卡片上的工作区标签 · 增删改都会写回 cordis.patch.yml（自动备份）`
+    const mcpSummary = `共 ${mcpRows.length} 个自定义服务器 · 增删改都会写回 cordis.patch.yml（自动备份）`
 
     const addingServer = editing?.kind === "mcp" && editing.id === undefined
     const addServerForm = addingServer ? serverForm({ tier: editing.tier }) : null
     const mcpSections = [
+      recommendedGroup({
+        bundles, busy: bundleBusy, switchControl, onToggle: toggleBundle,
+        available: pluginManager !== undefined,
+      }),
+      <div className="smp-customHead" key="customHead">
+        <h3 className="smp-recommendTitle">自定义服务器</h3>
+        <span className="smp-recommendHint">profile 里的 MCP 行；改动写回 cordis.patch.yml（自动备份）</span>
+      </div>,
       <ul className="smp-cards" key="import">{importCard(importScope)}</ul>,
       primitives?.Modal === undefined && addingServer ? (
         <ul className="smp-cards" key="formWrap">{addServerForm}</ul>

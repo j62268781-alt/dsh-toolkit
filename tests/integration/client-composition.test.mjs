@@ -8,7 +8,7 @@ const CLIENT = new URL('../../lib/client.js', import.meta.url)
 const EXPECTED_INJECT = {
   'dsh-toolkit-theme-client': ['layout', 'slots', 'locale', 'configForms', 'theme'],
   'dsh-toolkit-archived-client': ['slots', 'locale', 'sessions', 'workspaces'],
-  'dsh-toolkit-skills-mcp-client': ['slots', 'configForms', 'remote', 'remote.pluginInventory'],
+  'dsh-toolkit-skills-mcp-client': ['slots', 'configForms', 'remote', 'remote.pluginInventory', 'remote.pluginManager'],
   'dsh-toolkit-judgment-client': ['slots', 'configForms', 'remote', 'remote.credentials'],
   'dsh-toolkit-mobile-client': ['slots', 'sidebarRightTabs'],
   'dsh-toolkit-notification-client': ['slots', 'locale', 'configForms', 'sessions', 'uiSession', 'uiConversation', 'uiWorkspace', 'workspaces'],
@@ -241,7 +241,7 @@ test('the unified bundle registers the original settings pages, Remote faces, an
     judgment: { namespace: 'judgement', order: 21, label: '决策' },
     notification: { namespace: 'notification', order: 9, label: '通知' },
     'desktop-pet': { namespace: 'pet', order: 8, label: '桌面宠物' },
-    'skills-mcp': { namespace: 'skillsMcp', order: 20, label: 'Skills & MCP' },
+    'skills-mcp': { namespace: 'skillsMcp', order: 20, label: '连接器 & 技能' },
     hooks: { namespace: 'shell-kit.hooks', order: 23, label: '钩子' },
     git: { namespace: 'git', order: 24, label: 'Git' },
     theme: { namespace: 'theme', order: 6, label: '外观' },

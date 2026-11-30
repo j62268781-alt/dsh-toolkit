@@ -4,7 +4,7 @@ import { registerSettingsIcon } from '../../../client/ui/components/settings-ico
 import { installSettingsParts } from '../../../client/ui/components/settings-parts/install.js'
 import { createPanel } from './panel.jsx'
 
-/** Host injection and settings registration for the Skills & MCP panel. */
+/** Host injection and settings registration for the 连接器 & 技能 panel. */
 export default function createClient(require) {
   const React = require('react')
   globalThis.__dshReact = React
@@ -17,7 +17,7 @@ export default function createClient(require) {
   })()
   const Panel = createPanel(React, primitives)
   return {
-    inject: ['slots', 'configForms', 'remote', 'remote.pluginInventory'],
+    inject: ['slots', 'configForms', 'remote', 'remote.pluginInventory', 'remote.pluginManager'],
     apply(ctx) {
       const { form, entryId } = findScopedForm(ctx, 'skillsMcp', [NS])
       // Services reached through `remote` must be injected first; a bare access
@@ -28,12 +28,19 @@ export default function createClient(require) {
       } catch {
         inventory = undefined
       }
+      // 「推荐连接器」的开/关状态与插件页同源：没有插件管理 Remote 时整组不渲染。
+      let pluginManager
+      try {
+        pluginManager = ctx.remote?.pluginManager
+      } catch {
+        pluginManager = undefined
+      }
       ctx.slots.inject('settings.section', () => ctx.slots.register({
         name: 'settings.section',
         id: 'skills-mcp',
         order: 20,
-        label: () => 'Skills & MCP',
-        inject: () => ({ form, entryId, inventory }),
+        label: () => '连接器 & 技能',
+        inject: () => ({ form, entryId, inventory, pluginManager }),
       }, Panel))
       // 页头/卡片/行是九个设置面板共用的骨架，共享样式在 client 根只插一次。
       ctx.effect(() => installSettingsParts(), 'dsh-toolkit-skills-mcp:settings-parts')

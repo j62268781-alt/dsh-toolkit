@@ -46,6 +46,17 @@
 .smp-connectorHead{gap:8px}
 .smp-connectorSummary{font-size:13px;line-height:18px;color:var(--dsw-alias-label-tertiary);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .smp-connectorDetails{padding:0 8px 12px}
+/* ── 推荐连接器组 ────────────────────────────────────────────────────────────
+   与官方「插件 → 连接器」同一套分组标题 + 行几何；品牌图标是内联 data URI，
+   用 48px 圆角框兜住，和自定义服务器的默认图标同尺寸。 */
+.smp-recommend,.smp-customHead{display:flex;flex-direction:column;gap:10px}
+.smp-recommendHead{display:flex;align-items:baseline;gap:8px;flex-wrap:wrap}
+.smp-recommendTitle{font-size:14px;font-weight:500;line-height:20px;color:var(--dsw-alias-label-secondary);margin:0}
+.smp-recommendHint{font-size:12px;line-height:18px;color:var(--dsw-alias-label-tertiary)}
+.smp-recommendNote{font-size:12px;line-height:18px;color:var(--dsw-alias-label-tertiary);white-space:nowrap}
+.smp-brandIcon img{display:block;width:28px;height:28px}
+.smp-customHead{margin-top:6px}
+
 /* 分段切换器按内容宽度靠左：settings.css 给 `.smp-page>*` 的 100% 会把它拉满整行，
    选择器权重更高的一条在这里收回宽度，否则两颗分段会各占半屏。 */
 .smp-page>.smp-segmented{width:auto;align-self:flex-start}

@@ -9,8 +9,8 @@ import { PAGE_INTRO, PAGE_TITLE, pageHead } from '../../src/modules/skills-mcp/c
 globalThis.__dshReact = React
 
 test('文案：标题与一行说明', () => {
-  assert.equal(PAGE_TITLE, 'Skills & MCP')
-  assert.equal(PAGE_INTRO, '全局与项目级分层管理；保存后立即生效。')
+  assert.equal(PAGE_TITLE, '连接器 & 技能')
+  assert.equal(PAGE_INTRO, '官方连接器、自定义 MCP 服务器与本地技能统一管理；改动保存后立即生效。')
 })
 
 test('pageHead：产出共享页头，标题/说明各就各位', () => {
