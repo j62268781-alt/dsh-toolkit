@@ -1,7 +1,6 @@
 import { Chevron } from '../components/chevron.jsx'
 import { detailNodes, rowDetailPairs, toolsForServer } from '../components/card.jsx'
 import { toolListNode } from '../components/toolList.jsx'
-import { Tag } from '../../../../client/ui/components/tag/index.jsx'
 
 /**
  * 连接器行的默认图标：官方「连接器」页里自定义服务器用的就是这枚通用插件图标
@@ -17,7 +16,7 @@ function connectorGlyph() {
 }
 
 export function profileCardView({
-  row, tier, rowKey, rowOpen, rowStatusScope, setExpanded, scopeTagLabel, statusDot,
+  row, tier, rowKey, rowOpen, rowStatusScope, setExpanded, statusDot,
   pending, pendingText, rowOpsReady, enabledSwitch, moreMenu, menuItems,
   serverTools, serverToolsError, filterFor, leafOf, writeFilter, filterState, needsAuthNote,
   lazyInfo,
@@ -42,10 +41,8 @@ export function profileCardView({
             {row.serverName || row.entryId}
           </span>
         </button>
-        {/* 作用域跟着名字走：它描述的是「这台服务器是谁的」，与右边的运行状态
-            （连没连上）是两件事。全局行也带标签——列表跨工作区混排时，没标签的行
-            会让人以为「它没有归属」，而事实是「它属于所有工作区」。 */}
-        <Tag key="scope">{scopeTagLabel(row.scope)}</Tag>
+        {/* MCP 服务器现在是官方的全局平面，没有「项目级」这回事，所以不再挂作用域
+            标签：一个恒为「全局」的标签只是噪音。 */}
         <span className="smp-cardEnd" key="end">
           {/* 停用时状态圆点整组不渲染：没有连接可报告，留着过期的绿点会撒谎。
               关掉这件事本身由右边的开关表达（灰点 + 「已关闭」是同一个意思，

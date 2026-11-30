@@ -1604,10 +1604,7 @@ window.__ModuleLoader__.load({
           url: transport === "stdio" ? "" : row.target || "",
           headers: row.headersText ?? ""
         }),
-        // The scope *is* the tier now: `global` means the Loader connects this row and every
-        // agent sees it; an absolute path means this plugin mounts it for the agent whose
-        // working directory falls under it. One row, one list — so the card states which.
-        ["作用域", scopeLabelOf(row.scope)],
+        // 不再有「作用域」行：MCP 服务器归官方 manager 的全局平面，恒为全局的取值只会误导。
         ["启动方式", row.lazy === true ? "按需（懒加载）" : "随 DSH 启动"]
         // 没有「状态」行：卡片右侧的开关就是启用状态的唯一真源。再写一行字等于同一件事有
         // 两个出处，而它们会漂移（开关是乐观更新的，文字来自投影，中间必然有一段时间不一致）。
@@ -1623,11 +1620,6 @@ window.__ModuleLoader__.load({
       const status = state === "connected" ? "已连接" : state === "starting" ? "正在连接" : "已缓存（未连接，调用时再连）";
       const stale = lazyInfo.stale === true ? " · 配置已变，下次调用会重连刷新" : "";
       return `${tools} 个工具 · ${status}${stale}`;
-    }
-    function scopeLabelOf(scope) {
-      const value = typeof scope === "string" ? scope : "";
-      if (value === "" || value === "global") return "全局";
-      return value;
     }
     function detailNodes(pairs, keyPrefix = "d") {
       return pairs.flatMap(([key, value]) => [
@@ -2222,12 +2214,6 @@ window.__ModuleLoader__.load({
       })));
     }
 
-    // src/client/ui/components/tag/index.tsx
-    function Tag({ tone = "neutral", className, children, ...rest }) {
-      const merged = className === void 0 ? "sk-ui-tag" : `sk-ui-tag ${className}`;
-      return /* @__PURE__ */ __dshReact.createElement("span", { className: merged, "data-tone": tone, ...rest }, children);
-    }
-
     // src/modules/skills-mcp/client/views/profileCard.tsx
     function connectorGlyph() {
       return /* @__PURE__ */ __dshReact.createElement("svg", { viewBox: "0 0 20 20", width: "20", height: "20", fill: "none", stroke: "currentColor", strokeWidth: "1.3", "aria-hidden": "true" }, /* @__PURE__ */ __dshReact.createElement("path", { d: "M10 2.8 16.2 6.4v7.2L10 17.2 3.8 13.6V6.4L10 2.8Z", strokeLinejoin: "round" }), /* @__PURE__ */ __dshReact.createElement("path", { d: "M3.95 6.55 10 10.1l6.05-3.55M10 10.1v7", strokeLinejoin: "round" }));
@@ -2239,7 +2225,6 @@ window.__ModuleLoader__.load({
       rowOpen,
       rowStatusScope,
       setExpanded,
-      scopeTagLabel,
       statusDot,
       pending,
       pendingText,
@@ -2267,7 +2252,7 @@ window.__ModuleLoader__.load({
         },
         /* @__PURE__ */ __dshReact.createElement(Chevron, { key: "c", open: rowOpen }),
         /* @__PURE__ */ __dshReact.createElement("span", { className: "smp-cardIdentity", key: "name" }, row.serverName || row.entryId)
-      ), /* @__PURE__ */ __dshReact.createElement(Tag, { key: "scope" }, scopeTagLabel(row.scope)), /* @__PURE__ */ __dshReact.createElement("span", { className: "smp-cardEnd", key: "end" }, row.enabled === false ? null : statusDot(row.serverName, tier, rowStatusScope))), /* @__PURE__ */ __dshReact.createElement("div", { className: "smp-cardDescription smp-connectorSummary", key: "desc" }, summary)), pending ? /* @__PURE__ */ __dshReact.createElement("span", { className: "smp-cardActions", key: "pending" }, /* @__PURE__ */ __dshReact.createElement("span", { className: "smp-pending", key: "p" }, /* @__PURE__ */ __dshReact.createElement("span", { className: "smp-spinner", key: "s" }), pendingText)) : rowOpsReady ? /* @__PURE__ */ __dshReact.createElement("span", { className: "smp-cardActions", key: "actions" }, enabledSwitch(row), moreMenu(row, menuItems)) : null), rowOpen ? /* @__PURE__ */ __dshReact.createElement("div", { className: "smp-cardDetails smp-connectorDetails", key: "details" }, /* @__PURE__ */ __dshReact.createElement("div", { className: "smp-details", key: "grid" }, detailNodes(rowDetailPairs(row, lazyInfo))), toolListNode(toolsForServer(serverTools, row.serverName, serverToolsError), `tools-${row.entryId}`, {
+      ), /* @__PURE__ */ __dshReact.createElement("span", { className: "smp-cardEnd", key: "end" }, row.enabled === false ? null : statusDot(row.serverName, tier, rowStatusScope))), /* @__PURE__ */ __dshReact.createElement("div", { className: "smp-cardDescription smp-connectorSummary", key: "desc" }, summary)), pending ? /* @__PURE__ */ __dshReact.createElement("span", { className: "smp-cardActions", key: "pending" }, /* @__PURE__ */ __dshReact.createElement("span", { className: "smp-pending", key: "p" }, /* @__PURE__ */ __dshReact.createElement("span", { className: "smp-spinner", key: "s" }), pendingText)) : rowOpsReady ? /* @__PURE__ */ __dshReact.createElement("span", { className: "smp-cardActions", key: "actions" }, enabledSwitch(row), moreMenu(row, menuItems)) : null), rowOpen ? /* @__PURE__ */ __dshReact.createElement("div", { className: "smp-cardDetails smp-connectorDetails", key: "details" }, /* @__PURE__ */ __dshReact.createElement("div", { className: "smp-details", key: "grid" }, detailNodes(rowDetailPairs(row, lazyInfo))), toolListNode(toolsForServer(serverTools, row.serverName, serverToolsError), `tools-${row.entryId}`, {
         ...filterFor(row.serverName),
         leafOf: leafOf(row.serverName),
         onMode: (mode) => {
@@ -2291,6 +2276,12 @@ window.__ModuleLoader__.load({
         const scoped = selectors.split(",").map((selector) => selector.trim()).filter((selector) => selector.startsWith(`.${namespace}-`));
         return scoped.length > 0 ? `${scoped.join(",")}{${declarations}}` : "";
       });
+    }
+
+    // src/client/ui/components/tag/index.tsx
+    function Tag({ tone = "neutral", className, children, ...rest }) {
+      const merged = className === void 0 ? "sk-ui-tag" : `sk-ui-tag ${className}`;
+      return /* @__PURE__ */ __dshReact.createElement("span", { className: merged, "data-tone": tone, ...rest }, children);
     }
 
     // src/client/latest-task.ts
@@ -3032,7 +3023,6 @@ window.__ModuleLoader__.load({
             rowOpen,
             rowStatusScope,
             setExpanded,
-            scopeTagLabel,
             statusDot,
             pending,
             pendingText: pendingLabel(inflight[inflightKeyForRow(row.entryId)] ?? { kind: pendingOf(row.entryId)?.op }),
@@ -3477,6 +3467,7 @@ window.__ModuleLoader__.load({
           ...group.items.map((row) => profileCard(row, (row.scope ?? "global") === "global" ? "global" : "project")),
           ...(pendingByScope.get(group.scope) ?? []).map(optimisticCard)
         ]), mcpRows.length === 0 && pendingAdds2.length === 0 ? /* @__PURE__ */ __dshReact.createElement("li", { className: "smp-empty", key: "empty", style: { gridColumn: "1 / -1" } }, emptyMcpText("")) : null);
+        const mcpSummary = officialMode ? `共 ${mcpRows.length} 台 · 由官方「插件 → 连接器」管理 · 开关与状态即时生效` : `共 ${mcpRows.length} 台 · 增删改都会写回 cordis.patch.yml（自动备份）`;
         const addingServer = editing?.kind === "mcp" && editing.id === void 0;
         const addServerForm = addingServer ? serverForm({ tier: editing.tier }) : null;
         const mcpSections = [
@@ -3504,7 +3495,7 @@ window.__ModuleLoader__.load({
           `全局写 ${skillDirs.userDsh || "~/.dsh/skills"} 或 ${skillDirs.userAgents || "~/.agents/skills"}，项目级写 <工作区>/.dsh/skills 或 <工作区>/.agents/skills`
         ].join(" · ");
         const skillsSections = [skillsList];
-        return /* @__PURE__ */ __dshReact.createElement("div", { className: "smp-page" }, /* @__PURE__ */ __dshReact.createElement("style", { key: "css" }, CSS), head, tabs, tab === "mcp" ? null : /* @__PURE__ */ __dshReact.createElement("div", { className: "smp-groupSub smp-summaryAbove", key: "summary" }, skillsSummary), filterRowView, statusOf(form) === "loading" ? /* @__PURE__ */ __dshReact.createElement("p", { className: "smp-empty", key: "loading" }, "正在读取设置…") : null, confirmDeleteDialog, skillPreviewDialogView, skillDialogElement, tab === "mcp" && primitives?.Modal !== void 0 ? addServerForm : null, tab === "mcp" ? mcpSections : skillsSections, debugOn ? /* @__PURE__ */ __dshReact.createElement("section", { className: "smp-group", key: "debug" }, /* @__PURE__ */ __dshReact.createElement("div", { className: "smp-groupTitleRow", key: "h" }, /* @__PURE__ */ __dshReact.createElement("span", { className: "smp-groupTitle" }, `Loader 诊断：共 ${inventoryRows.length} 行，其中 mcp 相关 ${debugMcp.length} 行`)), /* @__PURE__ */ __dshReact.createElement("ul", { className: "smp-cards", key: "list" }, debugMcp.map((row) => /* @__PURE__ */ __dshReact.createElement("li", { className: "smp-card", key: row.entryId }, /* @__PURE__ */ __dshReact.createElement("div", { className: "smp-cardContent", key: "c", style: { cursor: "default" } }, /* @__PURE__ */ __dshReact.createElement("div", { className: "smp-cardMainRow", key: "r" }, /* @__PURE__ */ __dshReact.createElement("span", { className: "smp-cardIdentity", key: "i" }, row.entryId), /* @__PURE__ */ __dshReact.createElement("span", { className: "smp-cardEnd", key: "e" }, /* @__PURE__ */ __dshReact.createElement(Tag, null, `${row.enabled ? "on" : "off"}${row.fiberPhase ? ` · ${row.fiberPhase}` : ""}`))), /* @__PURE__ */ __dshReact.createElement("div", { className: "smp-cardDescription", key: "d" }, row.moduleName)))))) : null);
+        return /* @__PURE__ */ __dshReact.createElement("div", { className: "smp-page" }, /* @__PURE__ */ __dshReact.createElement("style", { key: "css" }, CSS), head, tabs, /* @__PURE__ */ __dshReact.createElement("div", { className: "smp-groupSub smp-summaryAbove", key: "summary" }, tab === "mcp" ? mcpSummary : skillsSummary), filterRowView, statusOf(form) === "loading" ? /* @__PURE__ */ __dshReact.createElement("p", { className: "smp-empty", key: "loading" }, "正在读取设置…") : null, confirmDeleteDialog, skillPreviewDialogView, skillDialogElement, tab === "mcp" && primitives?.Modal !== void 0 ? addServerForm : null, tab === "mcp" ? mcpSections : skillsSections, debugOn ? /* @__PURE__ */ __dshReact.createElement("section", { className: "smp-group", key: "debug" }, /* @__PURE__ */ __dshReact.createElement("div", { className: "smp-groupTitleRow", key: "h" }, /* @__PURE__ */ __dshReact.createElement("span", { className: "smp-groupTitle" }, `Loader 诊断：共 ${inventoryRows.length} 行，其中 mcp 相关 ${debugMcp.length} 行`)), /* @__PURE__ */ __dshReact.createElement("ul", { className: "smp-cards", key: "list" }, debugMcp.map((row) => /* @__PURE__ */ __dshReact.createElement("li", { className: "smp-card", key: row.entryId }, /* @__PURE__ */ __dshReact.createElement("div", { className: "smp-cardContent", key: "c", style: { cursor: "default" } }, /* @__PURE__ */ __dshReact.createElement("div", { className: "smp-cardMainRow", key: "r" }, /* @__PURE__ */ __dshReact.createElement("span", { className: "smp-cardIdentity", key: "i" }, row.entryId), /* @__PURE__ */ __dshReact.createElement("span", { className: "smp-cardEnd", key: "e" }, /* @__PURE__ */ __dshReact.createElement(Tag, null, `${row.enabled ? "on" : "off"}${row.fiberPhase ? ` · ${row.fiberPhase}` : ""}`))), /* @__PURE__ */ __dshReact.createElement("div", { className: "smp-cardDescription", key: "d" }, row.moduleName)))))) : null);
       }
       return Panel;
     }

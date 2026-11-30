@@ -777,7 +777,7 @@ export function createPanel(React, primitives) {
         </button>,
       ]
       return profileCardView({
-        row, tier, rowKey, rowOpen, rowStatusScope, setExpanded, scopeTagLabel, statusDot,
+        row, tier, rowKey, rowOpen, rowStatusScope, setExpanded, statusDot,
         pending, pendingText: pendingLabel(inflight[inflightKeyForRow(row.entryId)] ?? { kind: pendingOf(row.entryId)?.op }),
         rowOpsReady, enabledSwitch, moreMenu, menuItems,
         serverTools, serverToolsError, filterFor, leafOf, writeFilter, filterState, needsAuthNote,
@@ -1181,6 +1181,11 @@ export function createPanel(React, primitives) {
       </ul>
     )
 
+    // MCP 汇总：官方托管时说明「谁在管」，回退模式仍说明写入位置。
+    const mcpSummary = officialMode
+      ? `共 ${mcpRows.length} 台 · 由官方「插件 → 连接器」管理 · 开关与状态即时生效`
+      : `共 ${mcpRows.length} 台 · 增删改都会写回 cordis.patch.yml（自动备份）`
+
     const addingServer = editing?.kind === "mcp" && editing.id === undefined
     const addServerForm = addingServer ? serverForm({ tier: editing.tier }) : null
     const mcpSections = [
@@ -1218,9 +1223,9 @@ export function createPanel(React, primitives) {
         {head}
         {tabs}
 
-        {tab === "mcp" ? null : (
-          <div className="smp-groupSub smp-summaryAbove" key="summary">{skillsSummary}</div>
-        )}
+        <div className="smp-groupSub smp-summaryAbove" key="summary">
+          {tab === "mcp" ? mcpSummary : skillsSummary}
+        </div>
         {filterRowView}
         {statusOf(form) === "loading" ? <p className="smp-empty" key="loading">正在读取设置…</p> : null}
         {confirmDeleteDialog}

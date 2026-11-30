@@ -140,10 +140,7 @@ export function rowDetailPairs(row: RowShape = {}, lazyInfo?: any) {
       url: transport === 'stdio' ? '' : (row.target || ''),
       headers: row.headersText ?? '',
     }),
-    // The scope *is* the tier now: `global` means the Loader connects this row and every
-    // agent sees it; an absolute path means this plugin mounts it for the agent whose
-    // working directory falls under it. One row, one list — so the card states which.
-    ['作用域', scopeLabelOf(row.scope)],
+    // 不再有「作用域」行：MCP 服务器归官方 manager 的全局平面，恒为全局的取值只会误导。
     ['启动方式', row.lazy === true ? '按需（懒加载）' : '随 DSH 启动'],
     // 没有「状态」行：卡片右侧的开关就是启用状态的唯一真源。再写一行字等于同一件事有
     // 两个出处，而它们会漂移（开关是乐观更新的，文字来自投影，中间必然有一段时间不一致）。
