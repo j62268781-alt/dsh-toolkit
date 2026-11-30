@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import { chmod, mkdir, mkdtemp, readFile, readdir, rm, stat, utimes, writeFile } from 'node:fs/promises'
+import { createServer } from 'node:http'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { test } from 'node:test'
@@ -72,7 +73,9 @@ test('resolving an installed runtime also sweeps abandoned staging directories',
   await writeFile(path.join(translations, process.platform === 'darwin' ? 'locale.pak' : 'zh-CN.pak'), 'x'.repeat(8))
   assert.equal(await resolveElectron({ download: false }), binary)
   assert.equal((await readdir(parent)).includes('.prepare-abandoned'), false)
-  await assert.rejects(stat(translations), Error, 'an installed runtime is trimmed down while it is resolved')
+  // 断言的是那个语言包文件，不是 `locales/` 目录本身：Windows / Linux 只删包里的文件、
+  // 保留目录（Chromium 需要 `locales/` 这个路径），只有 macOS 是把整个 `.lproj` 目录删掉。
+  await assert.rejects(stat(path.join(translations, process.platform === 'darwin' ? 'locale.pak' : 'zh-CN.pak')), Error, 'an installed runtime is trimmed down while it is resolved')
 })
 
 test('runtime cache is platform/version scoped and reused without a network request', async (t) => {
@@ -207,4 +210,66 @@ test('macOS trimming drops the bundled translations and keeps the English fallba
   assert.equal(await trimRuntime(directory, 'darwin'), 20)
   assert.deepEqual((await readdir(resources)).sort(), ['en.lproj', 'icudtl.dat', 'resources.pak'])
   assert.equal((await stat(path.join(resourcesDir, 'default_app.asar'))).size, 10)
+})
+
+/** 本地起一个下载源：`ranged` 为假时故意不回 206，用来验证单流兜底。 */
+async function serve(t, payload, { ranged = true } = {}) {
+  const requests = []
+  const server = createServer((req, res) => {
+    if (req.method === 'HEAD') {
+      res.writeHead(200, { 'content-length': String(payload.length), 'accept-ranges': ranged ? 'bytes' : 'none' })
+      res.end()
+      return
+    }
+    const match = ranged ? /^bytes=(\d+)-(\d+)$/.exec(req.headers.range || '') : null
+    if (!match) {
+      requests.push({ kind: 'whole' })
+      res.writeHead(200, { 'content-length': String(payload.length) })
+      res.end(payload)
+      return
+    }
+    const from = Number(match[1])
+    const to = Math.min(Number(match[2]), payload.length - 1)
+    requests.push({ kind: 'range', from, to })
+    res.writeHead(206, { 'content-length': String(to - from + 1), 'content-range': `bytes ${from}-${to}/${payload.length}` })
+    res.end(payload.subarray(from, to + 1))
+  })
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve))
+  t.after(() => new Promise((resolve) => server.close(resolve)))
+  return { url: `http://127.0.0.1:${server.address().port}/electron-v43.3.0-win32-x64.zip`, requests }
+}
+
+async function downloadTarget(t, name) {
+  const directory = await mkdtemp(path.join(tmpdir(), `dsh-toolkit-${name}-`))
+  t.after(() => rm(directory, { recursive: true, force: true }))
+  return path.join(directory, 'electron.zip')
+}
+
+// 9MB 保证超过拆片门槛（8MB）；本地回环，跑得比真实网络快几个数量级。
+const LARGE = 9 * 1024 * 1024
+
+test('a large runtime download fans out into parallel Range requests and lands byte for byte', async (t) => {
+  const payload = Buffer.alloc(LARGE)
+  for (let index = 0; index < payload.length; index += 1) payload[index] = index % 251
+  const { url, requests } = await serve(t, payload)
+  const target = await downloadTarget(t, 'lanes')
+  const reports = []
+  await progressDownloader((progress) => reports.push(progress)).download(url, target)
+  assert.equal((await readFile(target)).equals(payload), true, 'the fanned-out pieces reassemble into the exact archive')
+  const ranges = requests.filter((request) => request.kind === 'range')
+  assert.ok(ranges.length >= 2, `expected parallel Range requests, saw ${JSON.stringify(requests)}`)
+  assert.deepEqual(requests.filter((request) => request.kind === 'whole'), [], 'nothing falls back to a whole-file request')
+  // 覆盖整段字节：分片之间不能有缝，也不能重叠。
+  assert.equal(ranges.reduce((sum, range) => sum + (range.to - range.from + 1), 0), LARGE)
+  const percents = reports.map((report) => report.percent)
+  assert.deepEqual(percents, [...percents].sort((left, right) => left - right), 'progress never goes backwards across lanes')
+  assert.deepEqual([reports.at(-1).percent, reports.at(-1).received], [88, LARGE])
+})
+
+test('a server that ignores Range still yields the complete archive through the single stream', async (t) => {
+  const payload = Buffer.alloc(LARGE, 7)
+  const { url } = await serve(t, payload, { ranged: false })
+  const target = await downloadTarget(t, 'range-ignored')
+  await progressDownloader(() => {}).download(url, target)
+  assert.equal((await readFile(target)).equals(payload), true, 'ignored Range falls back instead of leaving a stitched-bad zip')
 })

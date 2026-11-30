@@ -24,12 +24,12 @@ export interface ResolveElectronOptions {
 }
 /**
  * 给 `@electron/get` 用的自定义下载器：默认的 got 下载器不暴露字节进度，
- * 换成 fetch 流自己写文件，顺便按 Content-Length 报百分比。
+ * 换成 fetch 自己写文件，顺便按 Content-Length 报百分比。
  *
- * 其余职责（mirror、校验和、临时目录）仍然留给 `@electron/get`。
+ * 两条路径：服务器支持 Range 且包够大就拆成多路并行（国内是「一小时」与「两分钟」的
+ * 差别），否则退回单流。其余职责（mirror、校验和、临时目录）仍然留给 `@electron/get`。
  *
- * @param idleMs 多久没有新字节就判定链路断了。不按总时长掐：实测国内直连 GitHub
- *   只有 ~20KB/s，138MB 要一个小时，按总时长会稳定地把能下载的包判死。
+ * @param idleMs 多久没有新字节就判定链路断了；两条路径共用同一个口径。
  */
 export declare function progressDownloader(report: RuntimeProgressListener, idleMs?: number): {
     download(url: string, targetFilePath: string, _options?: any): Promise<void>;
