@@ -1,15 +1,13 @@
 /**
  * The MCP / Skills tab strip.
  *
- * Labels carry the entry counts (`MCP（5）`); switching tabs also clears the inline
- * editor and the expanded row — that reset lives in the caller's onSelect.
+ * 用宿主自带的 `SegmentedControl`（官方「插件 → 连接器」自定义服务器那一套分段切换器）
+ * 渲染，而不是自己再画一条下划线页签：形状、焦点环、方向键行走都由宿主负责，面板只交出
+ * 选项与选中值。`SegmentedControl` 缺席时（旧宿主、单测 harness）退回下面这段原生
+ * tablist——它同时是 a11y 兜底，所以两条路径都必须保留 `smp-tabs` / `smp-tab`。
  *
- * The strip is a real `tablist`: the selected tab has to be visible to the
- * accessibility tree, and the active styling is derived from `aria-selected`
- * (with `data-active` kept for older stylesheets/tests). `aria-controls` is
- * deliberately absent — the two panels live in `panel.tsx`, which owns no
- * stable id to point at; the buttons carry ids so that panel can adopt
- * `aria-labelledby` without touching this file.
+ * Labels carry the entry counts（`MCP（5）`）；切换页签会清掉行内编辑器与展开行，
+ * 那个 reset 在调用方的 onSelect 里。
  */
 import { tabLabel } from './filters.js'
 
@@ -24,8 +22,32 @@ export function tabButtonId(id) {
   return `smp-tab-${id}`
 }
 
-/** Build the tab strip. `counts` is `{ mcp, skills }`. */
-export function tabStrip({ active, counts = {}, onSelect }) {
+/**
+ * Build the tab strip.
+ *
+ * @param active - the selected tab id.
+ * @param counts - `{ mcp, skills }`, rendered inside the labels.
+ * @param onSelect - receives the tab id the user picked.
+ * @param SegmentedControl - the host primitive, or `undefined` when unavailable.
+ */
+export function tabStrip({ active, counts = {}, onSelect, SegmentedControl }) {
+  const options = TAB_ITEMS.map((item) => ({
+    value: item.id,
+    label: tabLabel(item.title, counts[item.id] ?? 0),
+  }))
+  if (typeof SegmentedControl === 'function') {
+    return (
+      <SegmentedControl
+        key="tabs"
+        id="smp-tabs"
+        className="smp-segmented"
+        label="MCP 与技能"
+        value={active}
+        options={options}
+        onChange={(next) => onSelect(next)}
+      />
+    )
+  }
   return (
     <div className="smp-tabs" key="tabs" role="tablist">
       {TAB_ITEMS.map((item) => (

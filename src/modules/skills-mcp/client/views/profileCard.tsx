@@ -3,17 +3,36 @@ import { detailNodes, rowDetailPairs, toolsForServer } from '../components/card.
 import { toolListNode } from '../components/toolList.jsx'
 import { Tag } from '../../../../client/ui/components/tag/index.jsx'
 
+/**
+ * 连接器行的默认图标：官方「连接器」页里自定义服务器用的就是这枚通用插件图标
+ * （本面板没有品牌素材，也不该为一个 MCP 服务器猜品牌）。48px 的圆角方框由行样式画。
+ */
+function connectorGlyph() {
+  return (
+    <svg viewBox="0 0 20 20" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="1.3" aria-hidden="true">
+      <path d="M10 2.8 16.2 6.4v7.2L10 17.2 3.8 13.6V6.4L10 2.8Z" strokeLinejoin="round" />
+      <path d="M3.95 6.55 10 10.1l6.05-3.55M10 10.1v7" strokeLinejoin="round" />
+    </svg>
+  )
+}
+
 export function profileCardView({
   row, tier, rowKey, rowOpen, rowStatusScope, setExpanded, scopeTagLabel, statusDot,
   pending, pendingText, rowOpsReady, enabledSwitch, moreMenu, menuItems,
   serverTools, serverToolsError, filterFor, leafOf, writeFilter, filterState, needsAuthNote,
   lazyInfo,
 }) {
+  // 摘要是官方连接器行的那一行灰字：传输方式 + 地址/命令。没有 target 的老行退回到
+  // 行 id（+ 加载阶段），绝不空着——一行里两段文字只剩一段时，读起来像是加载失败。
+  const summary = row.target
+    ? `${row.transport || "streamable-http"} · ${row.target}`
+    : `${String(row.entryId).replace(/^include:/, "")}${row.phase ? ` · ${row.phase}` : ""}`
   return (
-    <li className="smp-card" key={`profile:${row.entryId}`}>
-      <div className="smp-cardRow" key="row">
-      <div className="smp-cardMain" key="main">
-      <div className="smp-cardHead" key="head">
+    <li className="smp-card smp-connector" key={`profile:${row.entryId}`}>
+      <div className="smp-connectorRow" key="row">
+      <span className="smp-connectorIcon" key="icon" aria-hidden="true">{connectorGlyph()}</span>
+      <div className="smp-cardMain smp-connectorMain" key="main">
+      <div className="smp-cardHead smp-connectorHead" key="head">
         <button
           className="smp-cardToggle" key="toggle" aria-expanded={rowOpen}
           onClick={() => setExpanded(rowOpen ? "" : rowKey)}
@@ -21,14 +40,12 @@ export function profileCardView({
           <Chevron key="c" open={rowOpen} />
           <span className="smp-cardIdentity" key="name">
             {row.serverName || row.entryId}
-            {/* 作用域跟着名字走：它描述的是「这台服务器是谁的」，与右边的运行状态
-                （连没连上）是两件事。
-                全局行也带标签：列表现在跨工作区混排，一个没标签的卡片会让人以为
-                「它没有归属」，而事实是「它属于所有工作区」。两个页签用同一套词表
-                （全局 / 工作区名），所以 MCP 与 Skills 的卡片读起来一致。 */}
-            <Tag key="scope">{scopeTagLabel(row.scope)}</Tag>
           </span>
         </button>
+        {/* 作用域跟着名字走：它描述的是「这台服务器是谁的」，与右边的运行状态
+            （连没连上）是两件事。全局行也带标签——列表跨工作区混排时，没标签的行
+            会让人以为「它没有归属」，而事实是「它属于所有工作区」。 */}
+        <Tag key="scope">{scopeTagLabel(row.scope)}</Tag>
         <span className="smp-cardEnd" key="end">
           {/* 停用时状态圆点整组不渲染：没有连接可报告，留着过期的绿点会撒谎。
               关掉这件事本身由右边的开关表达（灰点 + 「已关闭」是同一个意思，
@@ -36,11 +53,7 @@ export function profileCardView({
           {row.enabled === false ? null : statusDot(row.serverName, tier, rowStatusScope)}
         </span>
       </div>
-      <div className="smp-cardDescription" key="desc">
-        {row.target
-          ? `${row.transport || "streamable-http"} · ${row.target}`
-          : `${String(row.entryId).replace(/^include:/, "")}${row.phase ? ` · ${row.phase}` : ""}`}
-      </div>
+      <div className="smp-cardDescription smp-connectorSummary" key="desc">{summary}</div>
       </div>
       {/*
         操作区是**右列**，与「标题 + 描述」这一整列垂直居中对齐。
@@ -62,7 +75,7 @@ export function profileCardView({
       ) : null}
     </div>
       {rowOpen ? (
-        <div className="smp-cardDetails" key="details">
+        <div className="smp-cardDetails smp-connectorDetails" key="details">
           <div className="smp-details" key="grid">{detailNodes(rowDetailPairs(row, lazyInfo))}</div>
           {toolListNode(toolsForServer(serverTools, row.serverName, serverToolsError), `tools-${row.entryId}`, {
             ...filterFor(row.serverName),

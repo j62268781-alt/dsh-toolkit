@@ -569,6 +569,7 @@ export function createPanel(React, primitives) {
         skills: discoveredOnly.length,
       },
       onSelect: (next) => { if (!serverFormPendingRef.current) { setTab(next); setEditing(null); setExpanded('') } },
+      SegmentedControl: primitives?.SegmentedControl,
     })
 
     const mcpAddButton = () => (
@@ -1157,7 +1158,7 @@ export function createPanel(React, primitives) {
       [...pendingByScope.keys()],
     )
     const mcpList = (
-      <ul className="smp-cards" key="cards">
+      <ul className="smp-cards smp-connectors" key="cards">
         {mcpGroups.map((group) => [
           ...group.items.map((row) => profileCard(row, (row.scope ?? 'global') === 'global' ? 'global' : 'project')),
           ...(pendingByScope.get(group.scope) ?? []).map(optimisticCard),
