@@ -618,9 +618,7 @@ export function createPanel(React, primitives) {
       </button>
     )
 
-    // MCP 段交回官方后既没有搜索也没有行内动作（添加按钮在分组标题右侧），
-    // 这一行整体不渲染 —— 否则会在说明与分组标题之间留下一条空行，间距比技能段更松。
-    const filterRowView = officialMode && tab === 'mcp' ? null : filterRow({
+    const filterRowView = filterRow({
       query,
       onQuery: setQuery,
       placeholder: tab === 'mcp' ? '搜索名称' : '搜索技能名称',
@@ -733,9 +731,10 @@ export function createPanel(React, primitives) {
               : '授权'}
         </button>
       ) : null
-      const menuItems = officialMode ? [] : [
-        reconnect,
-        oauthMenuItem,
+      const menuItems = [
+        // 重连与授权只对旧行提供：官方行由 manager 负责，授权走官方账号。
+        row.legacy === false ? null : reconnect,
+        row.legacy === false ? null : oauthMenuItem,
         <button
           className="smp-menuItem" key="edit" disabled={busy}
           onClick={() => {

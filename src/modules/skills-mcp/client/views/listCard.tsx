@@ -26,20 +26,16 @@ export interface ListCardProps {
 }
 
 export function listCardView({ key, identity, description, enabled, details, pending, statusNode, authNote, isOpen, onToggle, menu }: ListCardProps) {
+  const onRowClick = (event: any) => {
+    if (event?.target?.closest?.("button, a, input, select, textarea, [role=switch]") !== null) return
+    onToggle?.()
+  }
   return (
     <li className="smp-card" key={key}>
-      <div className="smp-cardRow" key="row">
+      <div className="smp-cardRow" key="row" onClick={onRowClick}>
         <div className="smp-cardMain" key="main">
           <div className="smp-cardHead" key="head">
-            <button
-              className="smp-cardToggle"
-              key="toggle"
-              aria-expanded={isOpen}
-              onClick={onToggle}
-            >
-              <Chevron key="c" open={isOpen} />
-              <span className="smp-cardIdentity" key="id">{identity}</span>
-            </button>
+            <span className="smp-cardIdentity" key="id">{identity}</span>
             <span className="smp-cardEnd" key="end">
               {/* 停用时状态整组不渲染：一个已停用的条目没有状态可报，留一个过期的
                   标签会撒谎。「已停用」本身就由右边的开关表达。 */}
@@ -56,7 +52,14 @@ export function listCardView({ key, identity, description, enabled, details, pen
           </span>
         ) : (
           <span className="smp-cardActions" key="actions">
-
+            <button
+              className="smp-cardToggle" key="toggle" type="button"
+              aria-expanded={isOpen}
+              aria-label={isOpen ? "收起详情" : "展开详情"}
+              onClick={(event) => { event?.stopPropagation?.(); onToggle?.() }}
+            >
+              <Chevron key="c" open={isOpen} />
+            </button>
             {menu}
           </span>
         )}

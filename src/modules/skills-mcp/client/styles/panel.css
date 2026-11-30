@@ -28,7 +28,9 @@
 .smp-cardMain{flex:1 1 auto;min-width:0;flex-direction:column;gap:4px;display:flex}
 .smp-cardHead+.smp-cardDescription{margin-top:0}
 .smp-cardHead{align-items:center;gap:10px;min-width:0;display:flex}
-.smp-cardToggle{box-sizing:border-box;color:inherit;font:inherit;text-align:left;cursor:pointer;background:0 0;border:0;align-items:center;gap:8px;min-width:0;padding:0;display:inline-flex}
+/* 展开箭头已移到右侧操作区，与开关/「⋯」并排：图标按钮 24×24 居中，不再带文字。 */
+.smp-cardToggle{box-sizing:border-box;color:var(--dsw-alias-label-tertiary);cursor:pointer;background:0 0;border:0;align-items:center;justify-content:center;width:24px;height:24px;padding:0;border-radius:var(--dsw-radius-sm);display:inline-flex}
+.smp-cardToggle:hover{background:var(--dsw-alias-interactive-bg-hover);color:var(--dsw-alias-label-primary)}
 .smp-cardActions{align-items:center;gap:4px;margin-left:auto;flex:none;display:inline-flex}
 .smp-cardActions .smp-actionsRow{margin:0;gap:4px}
 .smp-cardActions .smp-button{box-sizing:border-box;height:28px;padding:0 10px;font-size:12px;line-height:18px;border-radius:var(--dsw-radius-sm)}

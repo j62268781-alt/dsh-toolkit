@@ -46,8 +46,9 @@ async function bootSkills(over) {
 }
 
 /** Card identity texts, in render order. */
+// 展开箭头已挪到右侧、按钮里只剩图标，所以卡片名从 identity 取。
 const cardNames = (panel) => panel
-  .findAll((node) => String(node.props?.className ?? '').split(/\s+/).includes('smp-cardToggle'))
+  .findAll((node) => String(node.props?.className ?? '') === 'smp-cardIdentity')
   .map((node) => textOf(node).replace(/\s+/g, ' ').trim())
 
 test('Skills：一份列表，不再有「全局技能 / 项目级技能」区块', { skip: skipWithoutBundle() }, async () => {

@@ -579,6 +579,20 @@ export async function applyRowOp(ctx: any, op: any) {
       if (op.singleMcpEntryChanged === true) {
         fields.singleMcpEntry = op.singleMcpEntry === true ? true : null
       }
+      /**
+       * 官方行（`dsh-mcp-manager/server`）只接受它 schema 里的键：`scope`、
+       * `singleMcpEntry`、`manualToolCache`、`runtime`、`failOnStartupError`、
+       * `allowInsecureTokenEndpoint` 写进去是噪音甚至会让行起不来；按需加载在官方是
+       * `toolLoading: 'on-demand'`。这里按行的模块折叠一次，旧行语义不变。
+       */
+      const targetRow = locateRow(document, op.entryId)
+      const official = targetRow !== null && targetRow.item.get('name') === OFFICIAL_MODULE
+      if (official) {
+        if (op.lazyChanged === true) fields.toolLoading = op.lazy === true ? 'on-demand' : null
+        for (const field of ['scope', 'manualToolCache', 'singleMcpEntry', 'runtime', 'failOnStartupError', 'allowInsecureTokenEndpoint']) {
+          delete fields[field]
+        }
+      }
       for (const [field, value] of Object.entries(fields)) {
         changed = setRowConfigField(document, op.entryId, field, value) || changed
       }
@@ -588,14 +602,15 @@ export async function applyRowOp(ctx: any, op: any) {
       // even have been prefilled, and treating blank as "clear" would silently
       // wipe a configured value on an unrelated edit such as changing the URL.
       if (op.connectionChanged === true) {
-        changed = setRowConfigField(document, op.entryId, 'failOnStartupError', connection.failOnStartupError === true ? true : null) || changed
+        // 官方行不认 failOnStartupError / allowInsecureTokenEndpoint，只在旧行上写。
+        if (!official) changed = setRowConfigField(document, op.entryId, 'failOnStartupError', connection.failOnStartupError === true ? true : null) || changed
         changed = setRowConfigField(document, op.entryId, 'reconnect', connection.reconnect ?? null) || changed
         // 顶层键，和上面两个一样只在「用户确实改过」时写；空值=清键回客户端默认。
         changed = setRowConfigField(document, op.entryId, 'toolCallTimeoutMs', connection.toolCallTimeoutMs ?? null) || changed
         // 明文 token 端点例外：只在 true 时写键，关掉即删键（null）。删键而不是写 false，
         // 是为了让「关掉它」等于「回到出厂状态」——一份配置里不该留下一个 `: false` 让人
         // 以为曾经开过。
-        changed = setRowConfigField(document, op.entryId, 'allowInsecureTokenEndpoint', op.allowInsecureTokenEndpoint === true ? true : null) || changed
+        if (!official) changed = setRowConfigField(document, op.entryId, 'allowInsecureTokenEndpoint', op.allowInsecureTokenEndpoint === true ? true : null) || changed
       }
       // 「按需启动」和 `scope` 一样，描述的是「这行由谁挂载」，不是连接参数。
       if (op.lazyChanged === true) {

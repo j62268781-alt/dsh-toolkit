@@ -23,24 +23,32 @@ export function profileCardView({
 }) {
   // 摘要是官方连接器行的那一行灰字：传输方式 + 地址/命令。没有 target 的老行退回到
   // 行 id（+ 加载阶段），绝不空着——一行里两段文字只剩一段时，读起来像是加载失败。
+  // 展开按钮与「⋯」并排放在右侧，垂直居中；点整行也能展开/收起。
+  const expandButton = () => (
+    <button
+      className="smp-cardToggle" key="toggle" type="button"
+      aria-expanded={rowOpen}
+      aria-label={rowOpen ? "收起详情" : "展开详情"}
+      onClick={(event) => { event?.stopPropagation?.(); setExpanded(rowOpen ? "" : rowKey) }}
+    >
+      <Chevron key="c" open={rowOpen} />
+    </button>
+  )
+  const onRowClick = (event: any) => {
+    // 行内按钮自己处理点击（开关、菜单、展开），别让整行点击把它们再触发一次。
+    if (event?.target?.closest?.("button, a, input, select, textarea, [role=switch]") !== null) return
+    setExpanded(rowOpen ? "" : rowKey)
+  }
   const summary = row.target
     ? `${row.transport || "streamable-http"} · ${row.target}`
     : `${String(row.entryId).replace(/^include:/, "")}${row.phase ? ` · ${row.phase}` : ""}`
   return (
     <li className="smp-card smp-connector" key={`profile:${row.entryId}`}>
-      <div className="smp-connectorRow" key="row">
+      <div className="smp-connectorRow" key="row" onClick={onRowClick}>
       <span className="smp-connectorIcon" key="icon" aria-hidden="true">{connectorGlyph()}</span>
       <div className="smp-cardMain smp-connectorMain" key="main">
       <div className="smp-cardHead smp-connectorHead" key="head">
-        <button
-          className="smp-cardToggle" key="toggle" aria-expanded={rowOpen}
-          onClick={() => setExpanded(rowOpen ? "" : rowKey)}
-        >
-          <Chevron key="c" open={rowOpen} />
-          <span className="smp-cardIdentity" key="name">
-            {row.serverName || row.entryId}
-          </span>
-        </button>
+        <span className="smp-cardIdentity" key="name">{row.serverName || row.entryId}</span>
         {/* MCP 服务器现在是官方的全局平面，没有「项目级」这回事，所以不再挂作用域
             标签：一个恒为「全局」的标签只是噪音。 */}
         <span className="smp-cardEnd" key="end">
@@ -66,6 +74,7 @@ export function profileCardView({
         </span>
       ) : rowOpsReady ? (
         <span className="smp-cardActions" key="actions">
+          {expandButton()}
           {enabledSwitch(row)}
           {moreMenu(row, menuItems)}
         </span>

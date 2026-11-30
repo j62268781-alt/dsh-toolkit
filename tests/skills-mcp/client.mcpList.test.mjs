@@ -155,8 +155,11 @@ test('MCP：列表顺序为 全局 → 工作区（按工作区顺序），组�
     reconnectReady: true,
   }))
   try {
-    const order = panel.findAll((node) => String(node.props?.className ?? '').split(/\s+/).includes('smp-cardToggle'))
+    // 展开箭头已挪到右侧、按钮里只剩图标，顺序改从 identity 取；导入卡也用同一个类名，
+    // 它不在服务器列表里，先剔掉。
+    const order = panel.findAll((node) => String(node.props?.className ?? '') === 'smp-cardIdentity')
       .map((node) => textOf(node).replace(/\s+/g, ' ').trim())
+      .filter((name) => name !== '导入 MCP')
     // 全局第一；tcl 组在 other 组之前；组内 newest 在 gitnexus 之后（= 新增排最后）
     const seen = order.join(' | ')
     assert.ok(seen.startsWith('context7'), `全局应排第一：${seen}`)
