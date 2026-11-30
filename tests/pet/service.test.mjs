@@ -6,7 +6,7 @@ import { syncBuiltinESMExports } from 'node:module'
 import { test } from 'node:test'
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { isAbsolute, join } from 'node:path'
 import { createPetService } from '../../src/modules/pet/host/index.ts'
 
 // 服务会把「已读会话」写进 $DSH_HOME/toolkit/pet/seen.json；测试必须指向临时目录，
@@ -89,7 +89,9 @@ test('public service state and event streams omit helper-only asset paths, manif
   assert.equal(publicState.settings.activePet, 'aoi-shark-maid')
   assert.equal(publicState.runtime.status, 'stopped')
   assert.equal(publicState.pets.length, 1)
-  assert.ok(privateState.pets.every((pet) => pet.assetDir.startsWith('/') && pet.manifest.displayName))
+  // `isAbsolute` 而不是 `startsWith('/')`：Windows 上内置形象的目录是 `D:\…`，
+  // 断言要的是「绝对路径」，不是 POSIX 写法。
+  assert.ok(privateState.pets.every((pet) => isAbsolute(pet.assetDir) && pet.manifest.displayName))
   assert.deepEqual(publicState.pets, privateState.pets.map(({ id, name, source }) => ({ id, name, source })))
   const serialized = JSON.stringify(publicState)
   for (const secret of ['assetDir', 'manifest', 'electronPath', '/private/electron', 'token', '127.0.0.1']) assert.ok(!serialized.includes(secret), secret)
