@@ -137,3 +137,69 @@ test('迁移计划：include: 前缀的 Loader id 归一', () => {
   assert.deepEqual(plan.rows.map((row) => row.from), ['mcp-docs'])
   assert.deepEqual(plan.removed, ['mcp-docs'])
 })
+
+test('反向投影：官方 on-demand → 旧行 lazy，且丢掉旧行不认的键', async () => {
+  const { legacyConfigFromOfficial } = await import('../../src/modules/skills-mcp/host/mcp/official.ts')
+  const result = legacyConfigFromOfficial({
+    serverName: 'docs',
+    transport: 'streamable-http',
+    url: 'https://mcp.example.com/mcp',
+    headers: { Authorization: 'Bearer x' },
+    toolLoading: 'on-demand',
+    toolCallTimeoutMs: 60000,
+    reconnect: { initialDelayMs: 500 },
+    oauth: { credentialKey: 'mcp-client/docs' },
+  })
+  assert.equal(result.ok, true)
+  assert.equal(result.config.toolLoading, undefined, '旧行 schema 不认 toolLoading')
+  assert.equal(result.config.lazy, true)
+  assert.equal(result.config.url, 'https://mcp.example.com/mcp')
+  assert.deepEqual(result.config.headers, { Authorization: 'Bearer x' })
+  assert.deepEqual(result.config.reconnect, { initialDelayMs: 500 })
+  assert.equal(result.config.toolCallTimeoutMs, 60000)
+  assert.deepEqual(result.config.oauth, { credentialKey: 'mcp-client/docs' })
+
+  // 往返：旧 → 官方 → 旧，连接参数不变
+  const { officialConfigFromLegacy } = await import('../../src/modules/skills-mcp/host/mcp/official.ts')
+  const back = officialConfigFromLegacy(result.config)
+  assert.equal(back.ok, true)
+  assert.equal(back.config.toolLoading, 'on-demand')
+  assert.equal(back.config.url, 'https://mcp.example.com/mcp')
+})
+
+test('反向投影：坏行给出原因，不产出半条配置', async () => {
+  const { legacyConfigFromOfficial } = await import('../../src/modules/skills-mcp/host/mcp/official.ts')
+  assert.equal(legacyConfigFromOfficial(null).ok, false)
+  assert.equal(legacyConfigFromOfficial({ serverName: 'a b', transport: 'stdio', command: 'x' }).ok, false)
+  assert.equal(legacyConfigFromOfficial({ serverName: 'docs', transport: 'sse', url: 'x' }).ok, false)
+  assert.equal(legacyConfigFromOfficial({ serverName: 'docs', transport: 'streamable-http' }).ok, false)
+  assert.equal(legacyConfigFromOfficial({ serverName: 'local', transport: 'stdio' }).ok, false)
+})
+
+test('能力探测：只有安装包 exports 里有 ./server 才算支持', async () => {
+  const { officialRowsSupported } = await import('../../src/modules/skills-mcp/host/mcp/official.ts')
+  const { mkdtemp, mkdir, writeFile } = await import('node:fs/promises')
+  const { tmpdir } = await import('node:os')
+  const { join } = await import('node:path')
+
+  const root = async (exportsValue) => {
+    const dir = await mkdtemp(join(tmpdir(), 'smp-dsh-root-'))
+    await mkdir(join(dir, 'node_modules', '@deepseek-ai', 'dsh-mcp-manager'), { recursive: true })
+    await writeFile(
+      join(dir, 'node_modules', '@deepseek-ai', 'dsh-mcp-manager', 'package.json'),
+      JSON.stringify({ name: '@deepseek-ai/dsh-mcp-manager', exports: exportsValue }),
+      'utf8',
+    )
+    return dir
+  }
+
+  // 0.2.3-alpha3：有 ./server
+  assert.equal(officialRowsSupported([await root({ '.': './lib/index.js', './server': './lib/server.js' })]), true)
+  // 0.2.2-rc.5（桌面端现状）：manager 在、子路径不在 —— 这正是被写坏的那 6 行
+  assert.equal(officialRowsSupported([await root({ '.': './lib/index.js', './remote': './lib/remote.js' })]), false)
+  // exports 是字符串形式（没有子路径表）
+  assert.equal(officialRowsSupported([await root('./index.js')]), false)
+  // 目录里压根没有 manager 包 / 不存在的根
+  assert.equal(officialRowsSupported([join(tmpdir(), 'smp-no-such-root-xyz')]), false)
+  assert.equal(officialRowsSupported([]), false)
+})

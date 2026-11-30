@@ -22,7 +22,7 @@ import { resolveDshHome } from '@deepseek-ai/dsh-home-paths'
 import { setHomeResolver } from './runtime/env.js'
 import * as mcpClient from '@deepseek-ai/dsh-mcp-client'
 import { withFileLock, writeFileAtomic } from '@deepseek-ai/dsh-atomic-write'
-import { applyRowOp, migratePanelConfig, migrateRowsToOfficial, setPatchIO } from './patch/apply.js'
+import { applyRowOp, migratePanelConfig, migrateRowsToLegacy, migrateRowsToOfficial, setPatchIO } from './patch/apply.js'
 import { scanImportSource } from './import/scan.js'
 import { registerImportRoute } from './import/route.js'
 import { beat } from './diagnostics/heartbeat.js'
@@ -39,6 +39,7 @@ import { toolsByServer } from './mcp/tools.js'
 import { registerRuntimeRoute } from './mcp/runtime.js'
 import { registerRowRoute } from './mcp/rows.js'
 import { registerReconnectRoute } from './mcp/reconnect.js'
+import { officialRowsSupported } from './mcp/official.js'
 import { createServerObserver } from './mcp/observe.js'
 import { installShadow, isMcpName, judge, liveToolNames } from './mcp/filter.js'
 
@@ -865,21 +866,38 @@ export function apply(ctx: any, config: any) {
   }
 
   /**
-   * 一次性自动迁移：旧 `dsh-mcp-client` 行 → 官方 `dsh-mcp-manager/server` 行。
+   * 一次性自动对齐：把 MCP 行改成**本宿主认识的形状**。
    *
-   * 只在官方 manager 在场时做（没有它，官方行没人挂载，迁移等于把服务器关掉）。
-   * 写盘与其它命令共用同一把锁和备份；失败时旧行原样保留。
+   * 走哪个方向由宿主能力决定（`officialRowsSupported()` 读安装包的 exports）：
+   *   · 有 `dsh-mcp-manager/server`（0.2.3-alpha3 起）：旧 `mcp-client` 行 → 官方行，
+   *     且只在 manager 服务在场时做 —— 没有它，官方行没人挂载，迁移等于把服务器关掉；
+   *   · 没有它（桌面端 0.2.2-rc.5）：官方行 → 旧 `mcp-client` 行。那些行导入不进来、
+   *     一台服务器都起不来，反向迁移是唯一的修复。
+   * 写盘与其它命令共用同一把锁和备份；失败时行原样保留。
    */
+  const rowsSupported = officialRowsSupported()
   const managerService: any = (() => { try { return ctx.get?.('mcpManager') } catch { return undefined } })()
-  if (managerService !== undefined) {
+  const afterMigration = (changed: number) => {
+    if (changed === 0) return
+    const file = patchFileOf(ctx)
+    if (file === '') return
+    void refreshPatchRows(file, { force: true }).then(() => {
+      try { tick({ force: true }) } catch { /* 下一次 tick 会再试 */ }
+    })
+  }
+  if (!rowsSupported) {
+    void migrateRowsToLegacy(ctx).then((result: any) => {
+      if (result.converted === 0) return
+      ctx.logger.info('dsh-toolkit-skills-mcp: 当前宿主没有官方 MCP 行模块，已把 %d 条官方行迁回 mcp-client 行', result.converted)
+      afterMigration(result.converted)
+    }).catch((error: any) => {
+      ctx.logger.warn('dsh-toolkit-skills-mcp: 官方 MCP 行迁回失败，行保持不变：%s', String(error?.message ?? error))
+    })
+  } else if (managerService !== undefined) {
     void migrateRowsToOfficial(ctx).then((result: any) => {
       if (result.added === 0 && result.removed === 0) return
       ctx.logger.info('dsh-toolkit-skills-mcp: 已把 %d 条旧 MCP 行迁移到官方 manager（移除旧行 %d 条）', result.added, result.removed)
-      const file = patchFileOf(ctx)
-      if (file === '') return
-      void refreshPatchRows(file, { force: true }).then(() => {
-        try { tick({ force: true }) } catch { /* 下一次 tick 会再试 */ }
-      })
+      afterMigration(result.added + result.removed)
     }).catch((error: any) => {
       ctx.logger.warn('dsh-toolkit-skills-mcp: 旧 MCP 行迁移失败，旧行保持不变：%s', String(error?.message ?? error))
     })

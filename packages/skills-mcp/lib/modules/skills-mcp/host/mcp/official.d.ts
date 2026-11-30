@@ -1,40 +1,28 @@
 /**
- * 官方 MCP 行（`@deepseek-ai/dsh-mcp-manager/server`）的适配层。
+ * 官方「每服务器一行」的模块名。
  *
- * ## 为什么要有这一层
- *
- * 这个面板原先写的是 `@deepseek-ai/dsh-mcp-client` 行，并且自己挂载其中的项目级行与
- * 懒加载行。`dsh-mcp-manager` 上线后，MCP 服务器有了官方所有者：manager 挂载、manager
- * 报状态、manager 管 OAuth。同一个 profile 里两套所有者会互相打架（同名 `serverName`
- * 直接冲突，状态也各说各话），所以面板改为**只写官方行**，旧的 `mcp-client` 行一次性
- * 迁移过去。
- *
- * 迁移不能靠「原样复制 config」：两边的行 schema 不同，多写一个键就可能让整行起不来。
- *
- *   · 官方行**没有** `scope`（manager 只管全局平面）；
- *   · 官方行**拒绝** `enabled`（行的开关是 Loader 的 `disabled`）；
- *   · 官方行**不认** `lazy`，对应能力是 `toolLoading: 'on-demand'`；
- *   · 官方行**不认** `singleMcpEntry` / `manualToolCache` / `runtime`，那是本面板私有的
- *     展示字段，写进配置只会变成噪音（甚至被 schema 拒绝）。
- *
- * 所以这里是一个**白名单投影**：认识什么就写什么，其余全部丢掉；投影结果不合法就跳过
- * 这一行并给出原因，绝不写一条注定起不来的行 —— manager 对坏行是「该行警告、其余照跑」，
- * 那会让用户以为服务器坏了而不是配置没迁过去。
- *
- * ## OAuth
- *
- * 旧面板把 token 存在自己目录（`<dsh home>/dsh-toolkit-skills-mcp/oauth/<name>.json`），
- * 官方把授权记录存在凭证服务里、以 `oauth.credentialKey`（`mcp-client/<id>`）寻址。两者
- * 格式与所有权都不同，**无法搬运**：迁移只保证行里带上正确的 credentialKey，用户需要在
- * 面板里重新授权一次。`options.authorized` 让调用方声明「这台服务器确实用过 OAuth」，
- * 从而决定要不要写这个键。
- *
- * @module dsh-toolkit-skills-mcp/mcp/official
+ * **这个子路径从 DSH 0.2.3-alpha3 起才有**：桌面端目前（0.2.2-rc.5）只装了 manager
+ * 本体，没有 `./server` 这个 export。写进 profile 的行会被 cordis Loader 导入失败，
+ * 而 Loader 的失败是静默的（`EntryTree._init` 里 logger.error + return，不重试），
+ * 结果是一行永远拿不到 fiber 的 entry —— 面板这边只能报「异常」。
  */
-/** 面板现在写入的官方行模块名。 */
 export declare const OFFICIAL_MODULE = "@deepseek-ai/dsh-mcp-manager/server";
-/** 旧行模块名：只读兼容 + 迁移来源，不再写入。 */
+/** 每服务器一行的旧模块名：老宿主上就是它，新宿主上也仍然在装。 */
 export declare const LEGACY_MODULE = "@deepseek-ai/dsh-mcp-client";
+/**
+ * 当前宿主是否支持「每服务器一个官方行」。
+ *
+ * 判据是**安装包本身**：manager 的 `package.json` 里有没有 `./server` 这个 export。
+ * 不能按「`mcpManager` 服务在场」推断 —— 0.2.2-rc.5 有 manager 服务却没有这个子路径，
+ * 正是这个错判把 6 台服务器写成了永远起不来的行。也不能靠 `import()` 试：本插件的
+ * 模块住在 profile 的 `node_modules` 里，解析不到 DSH 自己的 `@deepseek-ai/*`，试出来的
+ * 结果只反映本插件的目录结构，不反映宿主。
+ *
+ * @param roots - 覆盖探测根目录（测试用）。缺省按桌面端的安装布局推导。
+ * @returns 能导入 `@deepseek-ai/dsh-mcp-manager/server` 时为 true。**探测不到一律 false**：
+ *   写 `mcp-client` 行在新旧宿主上都能跑，而写错的官方行是完全静默的失败。
+ */
+export declare function officialRowsSupported(roots?: string[]): boolean;
 /** 官方行的 id 约定：`mcp-server-<serverName>`（官方 Connectors 页同样如此）。 */
 export declare const OFFICIAL_ROW_PREFIX = "mcp-server-";
 /** 官方行 id。 */
@@ -52,6 +40,22 @@ export declare function officialCredentialKey(serverName: string): string;
  * @returns `{ ok: true, config }`，或 `{ ok: false, reason }` 说明为什么不能迁移。
  */
 export declare function officialConfigFromLegacy(config: any, options?: any): {
+    ok: boolean;
+    config?: any;
+    reason?: string;
+};
+/**
+ * 官方行 config → 旧 `dsh-mcp-client` 行 config（反向迁移用）。
+ *
+ * 只有一处语义差别：官方用 `toolLoading: 'on-demand'`，旧行用 `lazy: true`。其余连接
+ * 字段两边同名同义，原样带过 —— 反过来多写一个旧行不认的键（`toolLoading`）同样会让整行
+ * 起不来，所以这里也是白名单而不是「先抄再删」。
+ *
+ * @param config - 官方行的 config（Loader 里读到的那份）。
+ * @returns `{ ok: true, config }`（config 里 `lazy: true` 表示这台是按需启动），或
+ *   `{ ok: false, reason }` 说明为什么不能反向迁移。
+ */
+export declare function legacyConfigFromOfficial(config: any): {
     ok: boolean;
     config?: any;
     reason?: string;

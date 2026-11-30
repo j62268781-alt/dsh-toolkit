@@ -106,6 +106,19 @@ export declare function migratePanelConfig(ctx: any): Promise<any>;
  * @returns `{ added, removed, skipped }`；`added === 0 && removed === 0` 表示无需迁移。
  */
 export declare function migrateRowsToOfficial(ctx: any): Promise<any>;
+/**
+ * 一次性反向迁移：官方 `dsh-mcp-manager/server` 行 → 旧 `dsh-mcp-client` 行。
+ *
+ * 用在「宿主没有每服务器一行那个模块」的时候：那些行的 `name` 导入不进来，服务器一台都
+ * 起不来，留在配置里只是死的。与其让用户对着 6 张「异常」卡片，不如把行迁回宿主认识的形状。
+ *
+ * 行 id 保持不变：面板按 id 命中卡片，换 id 会让用户的开关与自定义失联；只换 `name` 与
+ * `config`。按需行必须带 `disabled: true` —— 否则 Loader 启动时就连上，`lazy` 只是句空话
+ * —— 用户那一档开关因此挪进 `config.enabled`（面板读旧行时按 scope/lazy 选字段）。
+ *
+ * @returns `{ converted, skipped }`；`converted === 0` 表示无需迁移。
+ */
+export declare function migrateRowsToLegacy(ctx: any): Promise<any>;
 export declare function applyRowOp(ctx: any, op: any): Promise<any>;
 /**
  * Turn this plugin's legacy `config.servers` entries into `mcp-client` rows.
