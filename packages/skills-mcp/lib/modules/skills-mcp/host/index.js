@@ -31,6 +31,7 @@ import { createSkillsController } from './skills/controller.js';
 import { serverMountConfig, setMountClient, workingDirectoryOf } from './project/mount.js';
 import { GLOBAL_SCOPE, lazyProjectServersFor, projectServersFor, serverRows, serverSetKey } from './mcp/serverRows.js';
 import { createLazyRuntime } from './mcp/lazy.js';
+import { LOADER_TOOL, createUnifiedEntry, publicToolName, registerUnifiedEntry, unifiedEntryDefinition } from './mcp/unified.js';
 import { createSingleDispatch } from './mcp/singleEntry.js';
 import { createToolCache } from './mcp/toolCache.js';
 import { catalogAuthorizationIdentity, createCatalogReader } from './mcp/catalog.js';
@@ -195,6 +196,8 @@ export function apply(ctx, config) {
     });
     const lazy = createLazyRuntime({
         ctx,
+        // `mcp` 工具名归统一入口（下面的 createUnifiedEntry），懒加载只保留代理。
+        singleEntryDisabled: true,
         cache: toolCache,
         namespace: () => patchFileOf(ctx),
         catalogAuth: (server) => server.transport === 'stdio' ? undefined : oauth.catalogAuth(server.url),
@@ -280,6 +283,80 @@ export function apply(ctx, config) {
         if (cacheLoaded)
             lazy.attach(agent, lazyProjectServersFor(committedServers, entry.cwd));
     };
+    /**
+     * 统一入口 `mcp`：一个工具位覆盖所有服务器的 search / describe / call。
+     *
+     * 它**不挂载任何东西**：服务器由官方 `mcp-manager`（或迁移前的 Loader 行）持有，
+     * 这里只读行、读清单缓存、按需经官方 loader 加载一个工具，再经宿主管线派发。
+     */
+    const registryOf = (agent) => {
+        const host = agent?.ctx ?? ctx;
+        try {
+            return host?.tools ?? null;
+        }
+        catch {
+            return null;
+        }
+    };
+    const singleDispatch = shadow.installed ? createSingleDispatch(ctx) : undefined;
+    let stopUnifiedEntry;
+    if (singleDispatch !== undefined) {
+        const projections = new WeakMap();
+        const authFor = (server) => server?.transport === 'stdio' ? undefined : oauth.catalogAuth(server?.url);
+        const unified = createUnifiedEntry({
+            servers: () => configuredServers(ctx),
+            cache: toolCache,
+            // `catalogAuth` 返回 Promise：这里只用来判定清单能否落盘，运行时只检查 `auth !== null`。
+            identity: (server) => catalogAuthorizationIdentity(serverMountConfig(server), { auth: authFor(server) }),
+            readCatalog: (server, options) => catalogReader.read(ctx, serverMountConfig(server), {
+                auth: authFor(server),
+                signal: options?.signal,
+            }),
+            admit: (server, name) => judge(name, readFilters(), [server.serverName]).admit,
+            ensureLoaded: async (server, tool, exec) => {
+                // on-demand 服务器：工具还没注册，先请官方 loader 把这一个工具加载进本 agent。
+                const loaderName = publicToolName(server.serverName, LOADER_TOOL);
+                const registry = registryOf(exec?.agent);
+                const definition = registry?.get?.(loaderName, exec?.agent ?? undefined);
+                if (definition === undefined || definition === null) {
+                    throw new Error(`MCP server ${server.serverName} does not expose a loader for tool "${tool}"`);
+                }
+                const resolve = () => registry.get(loaderName, exec?.agent ?? undefined) === definition ? definition : undefined;
+                await singleDispatch(definition, { tools: [tool] }, exec, resolve);
+            },
+            definition: (name, agent) => {
+                const registry = registryOf(agent);
+                try {
+                    return registry?.get?.(name, agent ?? undefined) ?? undefined;
+                }
+                catch {
+                    return undefined;
+                }
+            },
+            dispatch: singleDispatch,
+            projections,
+        });
+        const registry = registryOf(null);
+        if (registry !== null && typeof registry.register === 'function') {
+            stopUnifiedEntry = registerUnifiedEntry({
+                register: (definition) => registry.register(definition, {
+                    // 没有配置任何服务器时不占工具位；加第一台服务器后的下一次调用就会带上它。
+                    when: () => configuredServers(ctx).length > 0,
+                }),
+                entry: unifiedEntryDefinition(unified, projections),
+            });
+            if (stopUnifiedEntry === undefined) {
+                ctx.logger.warn('dsh-toolkit-skills-mcp: 统一 mcp 入口未注册（工具名可能已被占用）');
+            }
+            else {
+                ctx.logger.info('dsh-toolkit-skills-mcp: 统一 mcp 入口已注册（search / describe / call）');
+            }
+        }
+    }
+    ctx.effect(() => () => {
+        stopUnifiedEntry?.();
+        stopUnifiedEntry = undefined;
+    }, 'dsh-toolkit-skills-mcp.unified-entry');
     /** Every disposer one agent currently owns (heartbeat + cleanup). */
     const stopsOf = (entry) => [...entry.mounted.values()].flatMap((mounted) => mounted.stops);
     const attachAgent = (agent) => {

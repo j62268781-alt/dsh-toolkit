@@ -547,6 +547,8 @@ export function createLazyRuntime(deps: any) {
   }
 
   const reconcileEntry = () => {
+    // 统一入口由 `mcp/unified.ts` 在所有服务器之上注册一次（含懒行），这里不再抢 `mcp` 名字。
+    if (deps.singleEntryDisabled === true) return
     const wanted = [...scopes.values()].some((map) => [...map.values()].some((state) => single(state.server)))
     if (!wanted) {
       stopEntry?.()
