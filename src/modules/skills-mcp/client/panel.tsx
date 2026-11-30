@@ -60,6 +60,13 @@ export function createPanel(React, primitives) {
     const { tick, refresh } = useFormSnapshot(React, form)
     const [tab, setTab] = useState('mcp')
     const pluginManager = props.pluginManager
+    /**
+     * 官方 MCP 栈在场时（`remote.pluginManager` 注入成功），MCP 段进入「镜像模式」：
+     * 增删改一律交回官方「插件 → 连接器」页，这里只展示 + 开关 + 跳转。
+     * 没有官方栈（老宿主、单测 harness）时保持原有界面，行为不变。
+     */
+    const officialMode = pluginManager !== undefined
+    const openConnectors = props.pluginNavigation?.openList
     // 「推荐连接器」的装/开状态：与插件页同源的实时查询，而不是写死一份。
     const [bundles, setBundles] = useState([])
     const [bundleBusy, setBundleBusy] = useState(false)
@@ -602,7 +609,16 @@ export function createPanel(React, primitives) {
       SegmentedControl: primitives?.SegmentedControl,
     })
 
-    const mcpAddButton = () => (
+    const mcpAddButton = () => officialMode ? (
+      <button
+        className="smp-button" data-variant="outline" key="connectors"
+        disabled={typeof openConnectors !== 'function'}
+        title={typeof openConnectors === 'function' ? '打开「插件 → 连接器」，在那里添加、编辑、删除 MCP 服务器' : '当前宿主没有提供插件导航'}
+        onClick={() => { if (typeof openConnectors === 'function') openConnectors() }}
+      >
+        在「插件 → 连接器」中管理
+      </button>
+    ) : (
       <button
         className="smp-button" data-variant="primary" key="add" disabled={busy}
         onClick={() => {
@@ -753,7 +769,7 @@ export function createPanel(React, primitives) {
               : '授权'}
         </button>
       ) : null
-      const menuItems = [
+      const menuItems = officialMode ? [] : [
         reconnect,
         oauthMenuItem,
         <button
@@ -1214,7 +1230,7 @@ export function createPanel(React, primitives) {
         <h3 className="smp-recommendTitle">自定义服务器</h3>
         <span className="smp-recommendHint">profile 里的 MCP 行；改动写回 cordis.patch.yml（自动备份）</span>
       </div>,
-      <ul className="smp-cards" key="import">{importCard(importScope)}</ul>,
+      officialMode ? null : <ul className="smp-cards" key="import">{importCard(importScope)}</ul>,
       primitives?.Modal === undefined && addingServer ? (
         <ul className="smp-cards" key="formWrap">{addServerForm}</ul>
       ) : null,

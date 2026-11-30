@@ -8,7 +8,7 @@ const CLIENT = new URL('../../lib/client.js', import.meta.url)
 const EXPECTED_INJECT = {
   'dsh-toolkit-theme-client': ['layout', 'slots', 'locale', 'configForms', 'theme'],
   'dsh-toolkit-archived-client': ['slots', 'locale', 'sessions', 'workspaces'],
-  'dsh-toolkit-skills-mcp-client': ['slots', 'configForms', 'remote', 'remote.pluginInventory', 'remote.pluginManager'],
+  'dsh-toolkit-skills-mcp-client': ['slots', 'configForms', 'remote', 'remote.pluginInventory', 'remote.pluginManager', 'pluginNavigation'],
   'dsh-toolkit-judgment-client': ['slots', 'configForms', 'remote', 'remote.credentials'],
   'dsh-toolkit-mobile-client': ['slots', 'sidebarRightTabs'],
   'dsh-toolkit-notification-client': ['slots', 'locale', 'configForms', 'sessions', 'uiSession', 'uiConversation', 'uiWorkspace', 'workspaces'],

@@ -831,8 +831,10 @@ export function apply(ctx: any, config: any) {
     // 懒行只说「谁挂载」，不参与上面那套「服务器集合变了就重挂」的逻辑：代理的注册与
     // 撤销由 attach 自己按服务器对账，重复调用是幂等的。
     if (cacheLoaded) {
+      // 只对**旧行**跑懒挂载：官方 on-demand 服务器由 manager 自己挂载，若这里也登记代理，
+      // 第一次调用会把第二个客户端挂上去（同名注册 + 双连接）。`legacy` 由 serverRows 给出。
       lazy.attach(null, committedServers.filter((server: any) => (
-        server.lazy === true && String(server.scope) === GLOBAL_SCOPE && server.enabled !== false
+        server.legacy === true && server.lazy === true && String(server.scope) === GLOBAL_SCOPE && server.enabled !== false
       )))
     }
     // 空闲回收：断开的只是连接，代理与缓存都还在。

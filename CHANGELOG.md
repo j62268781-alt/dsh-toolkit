@@ -22,6 +22,9 @@
 
 ### 变更
 
+- **skills-mcp**：MCP 段进入「官方托管」形态：增删改交回官方「插件 → 连接器」页，
+  面板只保留列表、状态、开关与一个跳转按钮（官方 `pluginNavigation`）；懒挂载只对旧行生效，
+  避免与官方 manager 双挂载。
 - **skills-mcp**：启动时自动把旧 `dsh-mcp-client` MCP 行迁移成官方
   `dsh-mcp-manager/server` 行（项目级转全局、`lazy` 转 `toolLoading: on-demand`、
   OAuth 只留 `credentialKey`），迁移后删除旧行；坏行跳过并保留、写前备份、重复执行幂等。
