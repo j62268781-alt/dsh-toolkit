@@ -1114,9 +1114,11 @@ window.__ModuleLoader__.load({
     }
 
     /* A tinted menu and content share one surface with a square dividing edge.
-       Match the workspace's 250px panel, leaving content room in smaller windows. */
+       宽度取工作区列的下限（native 264 / codex 220，由 settings-nav.ts 写进
+       \`--sk-settings-nav-w\`）：左栏与工作区列同宽，切到设置时列不跳。
+       变量缺席（未装本插件 / 属性还没写入）时退回主题面板宽。 */
     :is([data-shortcut-modal="settings"], [data-sk-settings-snapshot]) > nav {
-      width: clamp(200px, 22vw, var(--cx-panel-w, 250px));
+      width: var(--sk-settings-nav-w, var(--cx-panel-w, 250px));
       min-height: 0;
       gap: 8px;
       padding: 8px;
@@ -1248,7 +1250,7 @@ window.__ModuleLoader__.load({
     /* Newer native shells place header/options directly in a grid. Own the areas
        as well as the column width so native hashed areas cannot offset our menu. */
     :is([data-shortcut-modal="settings"], [data-sk-settings-snapshot]):has(> [class*="_options"]) {
-      grid-template: "nav header" auto "nav options" minmax(0, 1fr) / clamp(200px, 22vw, var(--cx-panel-w, 250px)) minmax(0, 1fr);
+      grid-template: "nav header" auto "nav options" minmax(0, 1fr) / var(--sk-settings-nav-w, var(--cx-panel-w, 250px)) minmax(0, 1fr);
     }
     :is([data-shortcut-modal="settings"], [data-sk-settings-snapshot]):has(> [class*="_options"]) > nav {
       grid-area: nav;
@@ -3239,6 +3241,11 @@ window.__ModuleLoader__.load({
     var RAIL_WIDTH = 52;
     var WORKSPACE_DEFAULT = 250;
     var WORKSPACE_MIN = 220;
+    var NATIVE_WORKSPACE_MIN = 264;
+    function workspaceMinWidth() {
+      const codex = document.documentElement.getAttribute("data-sk-palette") === "codex" && (window.innerWidth || 0) >= SHELL_MIN_WIDTH;
+      return codex ? WORKSPACE_MIN : NATIVE_WORKSPACE_MIN;
+    }
     var WORKSPACE_MAX = 450;
     var RAIL_W = `${RAIL_WIDTH}px`;
     var frameEl = null;
@@ -3262,7 +3269,7 @@ window.__ModuleLoader__.load({
     }
     function installSidebarWidth(ctx, options = {}) {
       const native = options.native === true;
-      const minWidth = native ? 264 : WORKSPACE_MIN;
+      const minWidth = native ? NATIVE_WORKSPACE_MIN : WORKSPACE_MIN;
       const maxWidth = native ? 420 : WORKSPACE_MAX;
       let queued = 0;
       let offPanel = null;
@@ -4093,6 +4100,11 @@ window.__ModuleLoader__.load({
           motion.enter(panel);
         }
         normalizeSectionWidth(next);
+        const navWidth = `${workspaceMinWidth()}px`;
+        const panelStyle = next.style;
+        if (panelStyle.getPropertyValue("--sk-settings-nav-w") !== navWidth) {
+          panelStyle.setProperty("--sk-settings-nav-w", navWidth);
+        }
         grouped.sync();
         actions.sync();
       };

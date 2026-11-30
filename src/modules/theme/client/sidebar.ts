@@ -1,4 +1,4 @@
-import { isCodexShell } from "./platform.js";
+import { SHELL_MIN_WIDTH, isCodexShell } from "./platform.js";
 import { watchElement, watchSidebar } from "./watch.js";
 
 // Keep the workspace width independent of the rail → hidden collapse cycle.
@@ -6,7 +6,21 @@ const RAIL_WIDTH = 52;
 // 默认仍是 250（与宿主原生列宽一致）；下限放到 220，让用户能把会话区再拉宽一点。
 // 再窄文件树就只剩图标了，所以 220 是下限，不是 0。
 const WORKSPACE_DEFAULT = 250;
-const WORKSPACE_MIN = 220;
+/**
+ * 工作区列的下限宽度，按外壳分两档：Codex 外壳是 220（`WORKSPACE_MIN`），
+ * 宿主原生外壳自己规定 264–420（`NATIVE_WORKSPACE_MIN`）。
+ *
+ * 导出是因为设置页的左栏要跟它对齐：两处各写一个数字，改一边就会错位，
+ * 而这正是「设置页左栏比工作区窄一截」的成因。
+ */
+export const WORKSPACE_MIN = 220;
+export const NATIVE_WORKSPACE_MIN = 264;
+/** The workspace column's minimum for the shell in effect right now. */
+export function workspaceMinWidth() {
+  const codex = document.documentElement.getAttribute("data-sk-palette") === "codex"
+    && (window.innerWidth || 0) >= SHELL_MIN_WIDTH;
+  return codex ? WORKSPACE_MIN : NATIVE_WORKSPACE_MIN;
+}
 const WORKSPACE_MAX = 450;
 const RAIL_W = `${RAIL_WIDTH}px`;
 let frameEl = null;
@@ -40,7 +54,7 @@ function findFrame() {
 export function installSidebarWidth(ctx: any, options: { native?: boolean } = {}) {
   const native = options.native === true;
   // The native frame contract is 264–420px; Codex adds its separate 52px rail.
-  const minWidth = native ? 264 : WORKSPACE_MIN;
+  const minWidth = native ? NATIVE_WORKSPACE_MIN : WORKSPACE_MIN;
   const maxWidth = native ? 420 : WORKSPACE_MAX;
   let queued = 0;
   let offPanel = null;

@@ -71,9 +71,11 @@ html[data-windows-titlebar]:not([data-fullscreen]) :is([role="presentation"]:has
 }
 
 /* A tinted menu and content share one surface with a square dividing edge.
-   Match the workspace's 250px panel, leaving content room in smaller windows. */
+   宽度取工作区列的下限（native 264 / codex 220，由 settings-nav.ts 写进
+   `--sk-settings-nav-w`）：左栏与工作区列同宽，切到设置时列不跳。
+   变量缺席（未装本插件 / 属性还没写入）时退回主题面板宽。 */
 :is([data-shortcut-modal="settings"], [data-sk-settings-snapshot]) > nav {
-  width: clamp(200px, 22vw, var(--cx-panel-w, 250px));
+  width: var(--sk-settings-nav-w, var(--cx-panel-w, 250px));
   min-height: 0;
   gap: 8px;
   padding: 8px;
@@ -205,7 +207,7 @@ html[data-windows-titlebar]:not([data-fullscreen]) :is([role="presentation"]:has
 /* Newer native shells place header/options directly in a grid. Own the areas
    as well as the column width so native hashed areas cannot offset our menu. */
 :is([data-shortcut-modal="settings"], [data-sk-settings-snapshot]):has(> [class*="_options"]) {
-  grid-template: "nav header" auto "nav options" minmax(0, 1fr) / clamp(200px, 22vw, var(--cx-panel-w, 250px)) minmax(0, 1fr);
+  grid-template: "nav header" auto "nav options" minmax(0, 1fr) / var(--sk-settings-nav-w, var(--cx-panel-w, 250px)) minmax(0, 1fr);
 }
 :is([data-shortcut-modal="settings"], [data-sk-settings-snapshot]):has(> [class*="_options"]) > nav {
   grid-area: nav;
