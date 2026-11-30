@@ -580,16 +580,7 @@ export function createPanel(React, primitives) {
       SegmentedControl: primitives?.SegmentedControl,
     })
 
-    const mcpAddButton = () => officialMode ? (
-      <button
-        className="smp-button" data-variant="outline" key="connectors"
-        disabled={typeof openConnectors !== 'function'}
-        title={typeof openConnectors === 'function' ? '打开「插件 → 连接器」，在那里添加、编辑、删除 MCP 服务器' : '当前宿主没有提供插件导航'}
-        onClick={() => { if (typeof openConnectors === 'function') openConnectors() }}
-      >
-        在「插件 → 连接器」中管理
-      </button>
-    ) : (
+    const mcpAddButton = () => officialMode ? null : (
       <button
         className="smp-button" data-variant="primary" key="add" disabled={busy}
         onClick={() => {
@@ -1190,14 +1181,21 @@ export function createPanel(React, primitives) {
       </ul>
     )
 
-    const mcpSummary = `共 ${mcpRows.length} 个自定义服务器 · 增删改都会写回 cordis.patch.yml（自动备份）`
-
     const addingServer = editing?.kind === "mcp" && editing.id === undefined
     const addServerForm = addingServer ? serverForm({ tier: editing.tier }) : null
     const mcpSections = [
       <div className="smp-customHead" key="customHead">
         <h3 className="smp-recommendTitle">自定义服务器</h3>
-        <span className="smp-recommendHint">profile 里的 MCP 行；改动写回 cordis.patch.yml（自动备份）</span>
+        {officialMode ? (
+          <button
+            className="smp-button" data-variant="primary" key="addMcp"
+            disabled={typeof openConnectors !== 'function'}
+            title={typeof openConnectors === 'function' ? '打开「插件 → 连接器」添加 MCP 服务器' : '当前宿主没有提供插件导航'}
+            onClick={() => { if (typeof openConnectors === 'function') openConnectors() }}
+          >
+            添加 MCP 服务器
+          </button>
+        ) : null}
       </div>,
       officialMode ? null : <ul className="smp-cards" key="import">{importCard(importScope)}</ul>,
       primitives?.Modal === undefined && addingServer ? (
@@ -1220,9 +1218,9 @@ export function createPanel(React, primitives) {
         {head}
         {tabs}
 
-        <div className="smp-groupSub smp-summaryAbove" key="summary">
-          {tab === "mcp" ? mcpSummary : skillsSummary}
-        </div>
+        {tab === "mcp" ? null : (
+          <div className="smp-groupSub smp-summaryAbove" key="summary">{skillsSummary}</div>
+        )}
         {filterRowView}
         {statusOf(form) === "loading" ? <p className="smp-empty" key="loading">正在读取设置…</p> : null}
         {confirmDeleteDialog}

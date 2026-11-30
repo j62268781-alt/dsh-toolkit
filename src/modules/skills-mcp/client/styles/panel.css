@@ -46,7 +46,8 @@
 .smp-connectorHead{gap:8px}
 .smp-connectorSummary{font-size:13px;line-height:18px;color:var(--dsw-alias-label-tertiary);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .smp-connectorDetails{padding:0 8px 12px}
-.smp-customHead{display:flex;align-items:baseline;gap:8px;flex-wrap:wrap;margin-top:6px}
+.smp-customHead{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-top:6px}
+.smp-customHead .smp-button{height:30px;padding:0 12px;font-size:12px}
 .smp-recommendTitle{font-size:14px;font-weight:500;line-height:20px;color:var(--dsw-alias-label-secondary);margin:0}
 .smp-recommendHint{font-size:12px;line-height:18px;color:var(--dsw-alias-label-tertiary)}
 
