@@ -8,11 +8,11 @@ import { Tag } from "../../../../../client/ui/components/tag/index.jsx";
 import { settingsStyles } from "../../../../../client/styles/settings.js";
 import { toast } from "../../../../../client/ui/toast.js";
 import panelCss from "./style.css";
-import { HOOK_EVENTS, HOOKS_REFRESH_PATH, HOOKS_SNAPSHOT_PATH } from "../../constants.js";
+import { HOOK_EVENTS, HOOKS_INTERNALS_PATH, HOOKS_REFRESH_PATH, HOOKS_SNAPSHOT_PATH } from "../../constants.js";
 import type { HookEventDefinition } from "../../constants.js";
 import { HOOKS_NS } from "../../locale.js";
-import type { HookSnapshotView, HookRow, HookRunRow } from "../../model.js";
-import { formatDuration, groupHooks, matcherLabel, readSnapshot, runProblem } from "../../model.js";
+import type { HookSnapshotView, HookRow, HookRunRow, HookInternalsView, HookListenerPluginRow } from "../../model.js";
+import { formatDuration, groupHooks, matcherLabel, readEmptyInternals, readInternals, readSnapshot, runProblem } from "../../model.js";
 
 export const NAME = "settings";
 
@@ -50,6 +50,8 @@ function createHooksSection(ctx: any) {
     const [busy, setBusy] = React.useState(false);
     const [expanded, setExpanded] = React.useState<Record<string, boolean>>({});
     const [showAllHistory, setShowAllHistory] = React.useState(false);
+    const [internals, setInternals] = React.useState<HookInternalsView>(() => readEmptyInternals());
+    const [internalsLoaded, setInternalsLoaded] = React.useState(false);
     // 读成功过就置位：切回窗口会重读一次，读失败不该每切一次就弹一条同样的 toast。
     const everLoaded = React.useRef(false);
 
@@ -58,8 +60,21 @@ function createHooksSection(ctx: any) {
       toast.error(t("error", { reason: String((reason as any)?.message ?? reason) }));
     }, []);
 
+    // 监听器视图坏了不该弹 toast：它只是「看不到」，配置与执行链路完全不受影响。
+    const loadInternals = React.useCallback(async () => {
+      try {
+        const response = await fetchJson(HOOKS_INTERNALS_PATH);
+        setInternals(readInternals(await response.json()));
+      } catch {
+        setInternals(readEmptyInternals());
+      } finally {
+        setInternalsLoaded(true);
+      }
+    }, []);
+
     const load = React.useCallback(async (announce: boolean) => {
       if (announce) setBusy(true);
+      void loadInternals();
       try {
         const response = await fetchJson(HOOKS_SNAPSHOT_PATH);
         const body = await response.json();
@@ -71,7 +86,7 @@ function createHooksSection(ctx: any) {
         setLoaded(true);
         if (announce) setBusy(false);
       }
-    }, [report]);
+    }, [report, loadInternals]);
 
     React.useEffect(() => {
       void load(false);
@@ -97,6 +112,7 @@ function createHooksSection(ctx: any) {
         const response = await fetchJson(HOOKS_SNAPSHOT_PATH);
         setSnapshot(readSnapshot(await response.json()));
         everLoaded.current = true;
+        await loadInternals();
         // 点刷新后页面上只有数字在变，用户分不清「读到了」还是「按了没反应」。
         toast.success(t("refreshed"));
       } catch (reason) {
@@ -212,6 +228,43 @@ function createHooksSection(ctx: any) {
       );
     };
 
+    const renderListenerRow = (row: HookListenerPluginRow) => {
+      const key = `int:${row.plugin}`;
+      const open = expanded[key] === true;
+      return (
+        <div className="sk-hooks__row" key={key}>
+          <button type="button" className="sk-hooks__rowHead" onClick={() => toggle(key)} aria-expanded={open}>
+            <span className="sk-hooks__rowText">
+              <span className="sk-hooks__rowTitle">
+                <code className="sk-hooks__code">{row.plugin}</code>
+                <Tag>{row.listeners}</Tag>
+              </span>
+              <span className="sk-hooks__rowHint">
+                {t("internalsFibers", { count: row.fibers })} · {t("internalsEvents", { count: row.events.length })}
+              </span>
+            </span>
+            <Chevron open={open} />
+          </button>
+          {open ? (
+            <div className="sk-hooks__rowBody">
+              {row.events.length === 0
+                ? <p className="sk-hooks__hint">{t("internalsPluginEmpty")}</p>
+                : (
+                  <dl className="sk-hooks__fields">
+                    {row.events.map((entry) => (
+                      <React.Fragment key={entry.event}>
+                        <dt>{entry.count}</dt>
+                        <dd><code className="sk-hooks__code">{entry.event}</code></dd>
+                      </React.Fragment>
+                    ))}
+                  </dl>
+                )}
+            </div>
+          ) : null}
+        </div>
+      );
+    };
+
     return (
       <div className="sk-hooks">
         <style>{CSS}</style>
@@ -255,6 +308,28 @@ function createHooksSection(ctx: any) {
             {otherRows.map((row) => renderRow(row.event, row.hooks, row.event.id))}
           </CardSection>
         ) : null}
+
+        <CardSection
+          className="sk-hooks__group"
+          title={(
+            <span className="sk-hooks__groupTitle">
+              {t("internalsTitle")}
+              <Tag>{internals.totals.listeners}</Tag>
+            </span>
+          )}
+          aria-label={t("internalsTitle")}
+        >
+          <p className="sk-hooks__hint">{t("internalsHint")}</p>
+          {internals.degraded ? <p className="sk-hooks__hint">{t("internalsDegraded")}</p> : null}
+          {internals.plugins.length === 0
+            ? <p className="sk-hooks__hint">{internalsLoaded ? t("internalsEmpty") : t("internalsLoading")}</p>
+            : internals.plugins.map(renderListenerRow)}
+          {internals.bus !== null ? (
+            <p className="sk-hooks__hint">
+              {t("internalsBus", { events: internals.bus.events, listeners: internals.bus.listeners })}
+            </p>
+          ) : null}
+        </CardSection>
 
         <CardSection
           className="sk-hooks__group"

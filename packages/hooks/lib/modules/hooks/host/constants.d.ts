@@ -1,6 +1,7 @@
 export declare const HOOKS_SNAPSHOT_PATH: string;
 export declare const HOOKS_REFRESH_PATH: string;
 export declare const HOOKS_TEST_PATH: string;
+export declare const HOOKS_INTERNALS_PATH: string;
 /** 事件 matcher 的匹配对象：工具名 / 会话来源 / 不匹配。 */
 export type HookMatcherTarget = 'tool' | 'source' | 'none';
 export interface HookEventDefinition {

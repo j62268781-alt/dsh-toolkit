@@ -9,6 +9,7 @@ import { registerJsonRoutes } from '../../../host/routes.js'
 import { Config, readSettings } from './config.js'
 import { createHookStore } from './domain/files.js'
 import { createHookHistory } from './domain/history.js'
+import { createInternalsCollector } from './domain/internals.js'
 import { createHookRuntime } from './domain/runtime.js'
 import { createHookRoutes, syntheticPayload } from './routes/hooks.js'
 
@@ -72,6 +73,8 @@ export function apply(ctx: any, config: unknown = {}): void {
     enabled: () => settings.enabled,
   })
   const history = createHookHistory(settings.maxHistory)
+  // 内部监听器视图：只读 cordis 的 registry/effects，与会话无关，挂在装配层就够。
+  const internals = createInternalsCollector(ctx)
   const runtime = createHookRuntime(ctx, {
     store,
     history,
@@ -84,6 +87,7 @@ export function apply(ctx: any, config: unknown = {}): void {
     registerJsonRoutes(routeCtx, createHookRoutes({
       store,
       history,
+      internals,
       runTest: async (hookId) => {
         const hook = await store.find(hookId)
         if (hook === undefined) return { ok: false, reason: 'hook 已不在配置里' }

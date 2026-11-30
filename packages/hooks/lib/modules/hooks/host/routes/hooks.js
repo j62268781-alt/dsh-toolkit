@@ -1,5 +1,5 @@
 import { httpFailure } from '../../../../host/routes.js';
-import { HOOK_REASON, REFRESH_BODY_LIMIT, HOOKS_REFRESH_PATH, HOOKS_SNAPSHOT_PATH, HOOKS_TEST_PATH, TEST_BODY_LIMIT } from '../constants.js';
+import { HOOK_REASON, REFRESH_BODY_LIMIT, HOOKS_INTERNALS_PATH, HOOKS_REFRESH_PATH, HOOKS_SNAPSHOT_PATH, HOOKS_TEST_PATH, TEST_BODY_LIMIT } from '../constants.js';
 /** 试跑载荷：字段名沿用 Claude Code 的 hook 输入，让现成脚本不改就能测。 */
 export function syntheticPayload(event) {
     const base = { session_id: 'panel-test', transcript_path: '', hook_event_name: event };
@@ -26,6 +26,11 @@ export function createHookRoutes(deps) {
                 const snapshot = await deps.store.snapshot();
                 return [200, { ok: true, ...snapshot, history: deps.history.list() }];
             },
+        },
+        {
+            path: HOOKS_INTERNALS_PATH,
+            method: 'GET',
+            run: async () => [200, { ok: true, ...deps.internals.snapshot() }],
         },
         {
             path: HOOKS_REFRESH_PATH,

@@ -10,6 +10,7 @@ const API_PREFIX = pluginApiPath('hooks')
 export const HOOKS_SNAPSHOT_PATH = `${API_PREFIX}/snapshot`
 export const HOOKS_REFRESH_PATH = `${API_PREFIX}/refresh`
 export const HOOKS_TEST_PATH = `${API_PREFIX}/test`
+export const HOOKS_INTERNALS_PATH = `${API_PREFIX}/internals`
 
 /** 事件 matcher 的匹配对象：工具名 / 会话来源 / 不匹配。 */
 export type HookMatcherTarget = 'tool' | 'source' | 'none'

@@ -65,6 +65,61 @@ export interface HookEventGroup {
   hooks: HookRow[];
 }
 
+export interface HookListenerEventRow {
+  event: string;
+  count: number;
+}
+
+export interface HookListenerPluginRow {
+  plugin: string;
+  fibers: number;
+  listeners: number;
+  events: HookListenerEventRow[];
+}
+
+/** `/internals` 的投影视图：cordis 里「哪个插件在哪些事件上挂了监听器」。 */
+export interface HookInternalsView {
+  collectedAt: number;
+  degraded: boolean;
+  totals: { plugins: number; fibers: number; listeners: number };
+  /** 总线全量计数（含无归属的内部监听器）；host 读不到 `_hooks` 时为 null。 */
+  bus: { events: number; listeners: number } | null;
+  plugins: HookListenerPluginRow[];
+}
+
+export function readEmptyInternals(): HookInternalsView {
+  return { collectedAt: 0, degraded: false, totals: { plugins: 0, fibers: 0, listeners: 0 }, bus: null, plugins: [] };
+}
+
+/** 容错读取：坏字段退化成空值，监听器视图坏了不影响钩子配置主体。 */
+export function readInternals(payload: any): HookInternalsView {
+  const body = payload && typeof payload === "object" ? payload : {};
+  return {
+    collectedAt: typeof body.collectedAt === "number" ? body.collectedAt : 0,
+    degraded: body.degraded === true,
+    totals: {
+      plugins: typeof body.totals?.plugins === "number" ? body.totals.plugins : 0,
+      fibers: typeof body.totals?.fibers === "number" ? body.totals.fibers : 0,
+      listeners: typeof body.totals?.listeners === "number" ? body.totals.listeners : 0,
+    },
+    bus: body.bus && typeof body.bus === "object"
+      ? {
+          events: typeof body.bus.events === "number" ? body.bus.events : 0,
+          listeners: typeof body.bus.listeners === "number" ? body.bus.listeners : 0,
+        }
+      : null,
+    plugins: list(body.plugins).map((plugin) => ({
+      plugin: text(plugin?.plugin),
+      fibers: typeof plugin?.fibers === "number" ? plugin.fibers : 0,
+      listeners: typeof plugin?.listeners === "number" ? plugin.listeners : 0,
+      events: list(plugin?.events).map((entry) => ({
+        event: text(entry?.event),
+        count: typeof entry?.count === "number" ? entry.count : 0,
+      })),
+    })),
+  };
+}
+
 function text(value: unknown): string {
   return typeof value === "string" ? value : "";
 }
