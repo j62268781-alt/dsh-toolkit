@@ -32,8 +32,13 @@ import { readFile, stat } from 'node:fs/promises'
 import { isMap, isSeq, parseDocument } from 'yaml'
 import { YAML_JS_TAG } from './apply.js'
 
-/** 与 `applyRowOp` 写入的行模块同名。 */
-const MCP_MODULE = '@deepseek-ai/dsh-mcp-client'
+/**
+ * 读取的两种行模块：官方行（新写入目标）与旧行（迁移前的兼容读取）。
+ *
+ * 迁移只搬行、不改行模块的判断；这里两种都读，迁移前旧行可见、迁移后官方行可见，
+ * 面板与 `mcp` 单一入口在迁移前后都不丢服务器。
+ */
+const MCP_MODULES = ['@deepseek-ai/dsh-mcp-manager/server', '@deepseek-ai/dsh-mcp-client']
 
 /**
  * 把一份 patch 文档里所有 mcp-client 行找出来。
@@ -51,7 +56,7 @@ export function mcpEntriesFromPatchText(text: any) {
   const collect = (row: any) => {
     if (!isMap(row)) return
     const name = row.get('name')
-    if (name !== MCP_MODULE) return
+    if (!MCP_MODULES.includes(String(name))) return
     // 带 `group` 的行是分组路由，不是独立服务器 —— 与 `serverRows` 的过滤保持一致。
     if (row.get('group') !== undefined) return
     const id = row.get('id')

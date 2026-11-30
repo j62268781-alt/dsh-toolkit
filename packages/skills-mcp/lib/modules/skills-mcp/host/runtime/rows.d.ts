@@ -43,6 +43,7 @@ export declare function configuredServers(ctx: any): {
     manualToolCache: boolean;
     singleMcpEntry: boolean;
     enabled: boolean;
+    legacy: boolean;
     runtime: string;
     phase: string;
     loaderManaged: boolean;

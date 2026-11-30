@@ -71,6 +71,8 @@ export declare function serverFromRow(entry: any): {
     manualToolCache: boolean;
     singleMcpEntry: boolean;
     enabled: boolean;
+    /** 旧行：面板只读展示 + 一次性迁移。 */
+    legacy: boolean;
     /**
      * stdio 用哪个 npm 家族。
      *
@@ -130,6 +132,8 @@ export declare function serverRows(ctxLoaderEntries: any): {
     manualToolCache: boolean;
     singleMcpEntry: boolean;
     enabled: boolean;
+    /** 旧行：面板只读展示 + 一次性迁移。 */
+    legacy: boolean;
     /**
      * stdio 用哪个 npm 家族。
      *

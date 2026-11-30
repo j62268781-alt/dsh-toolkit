@@ -64,6 +64,8 @@ function userEnabled(row: any, entry: any, scope: any, lazy: boolean) {
 /** The scope value that means "every agent". */
 export const GLOBAL_SCOPE = 'global'
 
+import { LEGACY_MODULE, OFFICIAL_MODULE } from './official.js'
+
 /**
  * One row's config reduced to the shape the rest of the plugin works with.
  *
@@ -72,15 +74,21 @@ export const GLOBAL_SCOPE = 'global'
  */
 export function serverFromRow(entry: any) {
   const row = entry?.options?.config ?? {}
+  /**
+   * 官方 manager 的行（`dsh-mcp-manager/server`）没有作用域概念：按需是
+   * `toolLoading: 'on-demand'`，开关是 Loader 的 `disabled`。投影时折算成面板一直在用的
+   * 字段（scope / lazy / enabled），视图与命令层因此不必分叉。
+   */
+  const official = entry?.options?.name === OFFICIAL_MODULE
   const args = Array.isArray(row.args) ? row.args.map((value: any) => String(value)) : []
   const env = row.env !== null && typeof row.env === 'object' && !Array.isArray(row.env) ? row.env : {}
   const headers = row.headers !== null && typeof row.headers === 'object' && !Array.isArray(row.headers) ? row.headers : {}
-  const scope = typeof row.scope === 'string' && row.scope !== '' ? row.scope : GLOBAL_SCOPE
+  const scope = official ? GLOBAL_SCOPE : (typeof row.scope === 'string' && row.scope !== '' ? row.scope : GLOBAL_SCOPE)
   const transport = typeof row.transport === 'string' && row.transport !== '' ? row.transport : 'streamable-http'
   const url = typeof row.url === 'string' ? row.url : ''
   const command = typeof row.command === 'string' ? row.command : ''
   /** 按需启动：Loader 不实例化这一行，本插件在第一次调用它的工具时才挂载。 */
-  const lazy = row.lazy === true
+  const lazy = official ? row.toolLoading === 'on-demand' : row.lazy === true
   return {
     entryId: String(entry?.id ?? ''),
     id: String(entry?.id ?? ''),
@@ -105,8 +113,10 @@ export function serverFromRow(entry: any) {
     allowInsecureTokenEndpoint: row.allowInsecureTokenEndpoint === true,
     lazy,
     manualToolCache: row.manualToolCache === true,
-    singleMcpEntry: row.singleMcpEntry === true,
-    enabled: userEnabled(row, entry, scope, lazy),
+    singleMcpEntry: official ? false : row.singleMcpEntry === true,
+    enabled: official ? entry?.disabled !== true : userEnabled(row, entry, scope, lazy),
+    /** 旧行：面板只读展示 + 一次性迁移。 */
+    legacy: !official,
     /**
      * stdio 用哪个 npm 家族。
      *
@@ -166,7 +176,7 @@ export function serverRows(ctxLoaderEntries: any) {
         ? [...ctxLoaderEntries]
         : []
   return entries
-    .filter((entry) => entry?.options?.name === '@deepseek-ai/dsh-mcp-client' && entry.options.group === undefined)
+    .filter((entry) => (entry?.options?.name === OFFICIAL_MODULE || entry?.options?.name === LEGACY_MODULE) && entry.options.group === undefined)
     .map(serverFromRow)
     .filter((server) => server.serverName !== '')
 }
