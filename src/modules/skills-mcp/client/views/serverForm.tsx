@@ -10,6 +10,88 @@ import { toast } from '../../../../client/ui/toast.js'
 /** DOM-id namespace for this form's controls and their error slots. */
 const PREFIX = 'smp-server'
 
+/**
+ * 请求头的 Key/Value 编辑器。
+ *
+ * 用组件内部的 rows 状态而不是「从字符串反解」：只有 key 非空的行**才**写进配置，
+ * 但用户先填 Value 时那一行不能因此消失 —— 反解方案会在下一次渲染把它吞掉，
+ * 这也是「只能加一个请求头」的成因。末尾永远留一个空行；「添加请求头」按钮
+ * 保证即使不靠空行也能继续加。
+ */
+function parseHeaderRows(value: any) {
+  const rows = String(value ?? '')
+    .split('\n')
+    .map((line) => line.trim())
+    .filter((line) => line !== '')
+    .map((line) => {
+      const colon = line.indexOf(':')
+      const equals = line.indexOf('=')
+      const at = colon >= 0 && (equals < 0 || colon < equals) ? colon : equals
+      return at < 0
+        ? { key: line, value: '' }
+        : { key: line.slice(0, at).trim(), value: line.slice(at + 1).trim() }
+    })
+  rows.push({ key: '', value: '' })
+  return rows
+}
+
+function serializeHeaderRows(rows: any) {
+  return rows
+    .filter((row: any) => String(row.key ?? '').trim() !== '')
+    .map((row: any) => `${String(row.key).trim()}: ${String(row.value ?? '').trim()}`)
+    .join('\n')
+}
+
+function HeaderRows({ value, onChange }: any) {
+  const React = (globalThis as any).__dshReact
+  const [rows, setRows] = React.useState(() => parseHeaderRows(value))
+  const commit = (next: any) => {
+    setRows(next)
+    onChange(serializeHeaderRows(next))
+  }
+  const edit = (index: number, field: 'key' | 'value', text: string) => {
+    const next = rows.map((row: any, at: number) => (at === index ? { ...row, [field]: text } : row))
+    // 最后一行一旦被填，就再补一个空行，保证「填完还能接着填」。
+    const last = next[next.length - 1]
+    if (last !== undefined && (String(last.key).trim() !== '' || String(last.value).trim() !== '')) {
+      next.push({ key: '', value: '' })
+    }
+    commit(next)
+  }
+  return (
+    <div className="smp-kvRows">
+      {rows.map((row: any, index: number) => (
+        <div className="smp-kvRow" key={index}>
+          <input
+            className="smp-input" placeholder="Key" aria-label={`请求头 ${index + 1} 的名称`}
+            value={row.key}
+            onChange={(event: any) => edit(index, 'key', event.target.value)}
+          />
+          <input
+            className="smp-input" placeholder="Value" aria-label={`请求头 ${index + 1} 的值`}
+            value={row.value}
+            onChange={(event: any) => edit(index, 'value', event.target.value)}
+          />
+          {String(row.key).trim() === '' && String(row.value).trim() === '' ? null : (
+            <button
+              type="button" className="smp-kvRemove" aria-label={`删除请求头 ${index + 1}`}
+              onClick={() => commit(rows.filter((_: any, at: number) => at !== index))}
+            >
+              ×
+            </button>
+          )}
+        </div>
+      ))}
+      <button
+        type="button" className="smp-kvAdd"
+        onClick={() => commit([...rows, { key: '', value: '' }])}
+      >
+        + 添加请求头
+      </button>
+    </div>
+  )
+}
+
 export function serverFormView({
   tier, editing, draft, setDraft, scopeDraft, setScopeDraft, projectChoices,
   error, busy, switchControl, onSave, onCancel,
@@ -110,7 +192,7 @@ export function serverFormView({
               />
               <span className="smp-fieldError" id={fieldErrorId(PREFIX, "serverName")} hidden />
             </>
-          ))}
+          ), simple)}
           {simple && primitives?.SegmentedControl !== undefined ? field("传输", (
             <primitives.SegmentedControl
               id="smp-mcp-transport" label="传输方式" value={draft.transport ?? 'streamable-http'}
@@ -237,7 +319,7 @@ export function serverFormView({
                   />
                   <span className="smp-fieldError" id={fieldErrorId(PREFIX, "command")} hidden />
                 </>
-              ))
+              ), simple)
             : field("URL", (
                 <>
                   <input
@@ -251,7 +333,7 @@ export function serverFormView({
                   />
                   <span className="smp-fieldError" id={fieldErrorId(PREFIX, "url")} hidden />
                 </>
-              ))}
+              ), simple)}
           {/* http 的鉴权头：host 端按 KEY=VALUE 解析（parseEnv），所以提示也用等号。
               此前这个字段只在 form.js 里声明、从未渲染，等于没有写入入口。 */}
           {!compact && !stdio ? secretField("headers") : null}
@@ -262,7 +344,7 @@ export function serverFormView({
                   value={draft.args ?? ""}
                   onChange={(e) => setDraft({ ...draft, args: e.target.value })}
                 />
-              ))
+              ), simple)
             : null}
           {simple ? (
             /* 官方「添加自定义服务器」同款字段：stdio = 命令/参数/环境变量/工作目录；
@@ -304,38 +386,10 @@ export function serverFormView({
                 ))}
               </> : null}
               {stdio ? secretField("env") : field("请求头", (
-                <div className="smp-kvRows">
-                  {headerPairs().map((row: any, index: number) => (
-                    <div className="smp-kvRow" key={index}>
-                      <input
-                        className="smp-input" placeholder="Key" aria-label={`请求头 ${index + 1} 的名称`}
-                        value={row.key}
-                        onChange={(event) => {
-                          const rows = headerPairs()
-                          rows[index] = { ...row, key: event.target.value }
-                          writeHeaderRows(rows)
-                        }}
-                      />
-                      <input
-                        className="smp-input" placeholder="Value" aria-label={`请求头 ${index + 1} 的值`}
-                        value={row.value}
-                        onChange={(event) => {
-                          const rows = headerPairs()
-                          rows[index] = { ...row, value: event.target.value }
-                          writeHeaderRows(rows)
-                        }}
-                      />
-                      {row.key === '' ? null : (
-                        <button
-                          type="button" className="smp-kvRemove" aria-label={`删除请求头 ${row.key}`}
-                          onClick={() => writeHeaderRows(headerPairs().filter((_, at) => at !== index))}
-                        >
-                          ×
-                        </button>
-                      )}
-                    </div>
-                  ))}
-                </div>
+                <HeaderRows
+                  value={draft.headers ?? ''}
+                  onChange={(headers: string) => setDraft({ ...draft, headers })}
+                />
               ), true)}
             </>
           ) : compact ? (
