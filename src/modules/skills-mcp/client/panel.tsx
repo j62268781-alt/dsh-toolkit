@@ -794,7 +794,6 @@ export function createPanel(React, primitives) {
         pending, pendingText: pendingLabel(inflight[inflightKeyForRow(row.entryId)] ?? { kind: pendingOf(row.entryId)?.op }),
         rowOpsReady, enabledSwitch, moreMenu, menuItems,
         serverTools, serverToolsError, filterFor, leafOf, writeFilter, filterState, needsAuthNote,
-        lazyInfo: (runtime.lazy ?? {})[row.serverName],
       })
     }
 

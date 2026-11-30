@@ -1,38 +1,11 @@
 /**
- * Card content builders: the detail rows shown when a card is expanded.
+ * Pure helpers behind a card: which env lines the user actually wrote, and what the
+ * tool inventory for one server is.
  *
- * Pure data (label/value pairs) so the rendering sites stay thin and the shapes
- * can be unit-tested. `env` values are masked — the panel never shows secrets in
- * full once they are in the config file.
+ * No row-to-label/value projection lives here any more: an expanded MCP card shows
+ * the tool list only, because connection details already have two homes (the summary
+ * line and the edit form) and a third one only drifts.
  */
-
-/** Mask every `KEY=value` value while keeping the key. */
-export function maskEnv(env) {
-  if (typeof env !== 'string' || env.trim() === '') return '—'
-  return env.replace(/=.*/g, '=***')
-}
-
-/**
- * Mask a header line list, keeping the key.
- *
- * Headers are a separate shape from environment variables, so they need their own
- * masker: reusing the env one would leave `Authorization: Bearer sk-…` in plain
- * sight, because it only strips on `=`. The projection writes `KEY=VALUE` while a
- * config object renders as `KEY: VALUE`, so both separators are handled.
- */
-export function maskHeaders(headers) {
-  const text = headersText(headers)
-  if (text.trim() === '') return '—'
-  return text.replace(/([=:])[^\n]*/g, '$1***')
-}
-
-/** Render a headers value (an object from the config, or the form's text) as lines. */
-export function headersText(headers) {
-  if (headers === null || headers === undefined) return ''
-  if (typeof headers === 'string') return headers
-  if (typeof headers !== 'object') return ''
-  return Object.entries(headers).map(([key, value]) => `${key}: ${String(value)}`).join('\n')
-}
 
 /**
  * Split a stdio row's `env` into the variables the user configured and the `PATH`
@@ -67,140 +40,6 @@ export function splitEnv(env) {
 /** Whether an env text carries a PATH line (the Host injects one for stdio rows). */
 export function hasInjectedPath(env) {
   return splitEnv(env).path !== ''
-}
-
-/**
- * Fields that only exist for one transport.
- *
- * A transport's own fields are omitted entirely for the other transport rather
- * than shown as `—`: an http row has no command or arguments, and a stdio row has
- * no address, so printing placeholders only adds noise to the expanded card.
- * Optional fields (arguments, headers, env) appear only once they have a value.
- */
-function transportPairs(transport, values) {
-  if (transport === 'stdio') {
-    const pairs = [['命令', values.command || '—']]
-    if (values.args !== '') pairs.push(['参数', values.args])
-    // Only the user's own variables get the 「环境变量」 row; the Host-injected PATH
-    // is reported separately (see `splitEnv`) so it cannot be mistaken for config.
-    const { own, path } = splitEnv(values.env)
-    if (own !== '') pairs.push(['环境变量', maskEnv(own)])
-    // The key stays short on purpose: the label column is 76px wide, and a longer
-    // key wrapped onto two lines and broke the grid's alignment.
-    if (path !== '') pairs.push(['PATH', 'DSH 自动注入 · 跟随系统 PATH，让 npx/node 能被找到'])
-    return pairs
-  }
-  const pairs = [['地址', values.url || '—']]
-  if (values.headers !== '') pairs.push(['请求头', maskHeaders(values.headers)])
-  return pairs
-}
-
-/**
- * The fields a card renders from one profile row.
- *
- * A projection from the Host, so every field is optional and only read through
- * `?? ''`/`String(...)`; nothing here writes back into the row.
- */
-export interface RowShape {
-  transport?: string
-  entryId?: string
-  /** For a stdio row the projection merges command + args into this field. */
-  target?: string
-  args?: string
-  env?: string
-  headersText?: string
-  scope?: string
-  /** 按需启动（懒加载）：Loader 不实例化这一行，第一次调用工具时才挂载。 */
-  lazy?: boolean
-}
-
-/** The fields a card renders from one `config.servers[]` entry. */
-export interface ServerEntryShape {
-  transport?: string
-  command?: string
-  /** A config entry keeps arguments as a list; an older projection wrote a string. */
-  args?: string | string[]
-  env?: string
-  url?: string
-  /** An object from the config, or the form's `KEY=VALUE` text. */
-  headers?: unknown
-}
-
-/** Detail pairs for a global MCP row (a profile patch entry). */
-export function rowDetailPairs(row: RowShape = {}, lazyInfo?: any) {
-  const transport = row.transport || 'streamable-http'
-  const pairs: any[] = [
-    ['行 id', String(row.entryId ?? '').replace(/^include:/, '')],
-    ['传输', transport],
-    ...transportPairs(transport, {
-      // For a stdio row the projection merges command + args into `target`.
-      command: transport === 'stdio' ? (row.target || '') : '',
-      args: row.args ?? '',
-      env: row.env ?? '',
-      url: transport === 'stdio' ? '' : (row.target || ''),
-      headers: row.headersText ?? '',
-    }),
-    // 不再有「作用域」行：MCP 服务器归官方 manager 的全局平面，恒为全局的取值只会误导。
-    ['启动方式', row.lazy === true ? '按需（懒加载）' : '随 DSH 启动'],
-    // 没有「状态」行：卡片右侧的开关就是启用状态的唯一真源。再写一行字等于同一件事有
-    // 两个出处，而它们会漂移（开关是乐观更新的，文字来自投影，中间必然有一段时间不一致）。
-  ]
-  // 懒行才有缓存可言：缓存是「模型仍能看到工具」的唯一依据，所以它必须写在卡片上 ——
-  // 「没有缓存」= 这台服务器现在对模型不可见，而那是用户唯一能立刻修的信息。
-  if (row.lazy === true) pairs.push(['工具缓存', lazyCacheText(lazyInfo)])
-  return pairs
-}
-
-/**
- * 懒加载的缓存/连接状态，一句话说清。
- *
- * 四种情况都要能分辨，否则用户会把「还没缓存」当成「服务器坏了」：
- *   · 有清单 + 已连接   → `N 个工具 · 已连接`
- *   · 有清单 + 未连接   → `N 个工具 · 已缓存（未连接，调用时再连）`
- *   · 没清单            → 首次会先连一次把清单建起来
- *   · 配置变了（stale） → 清单是旧配置的，下次调用会重连刷新
- */
-export function lazyCacheText(lazyInfo) {
-  if (lazyInfo === undefined || lazyInfo === null) return '尚未建立（第一次会先连一次，之后按需启动）'
-  const tools = Number(lazyInfo.cachedTools ?? 0)
-  if (!Number.isFinite(tools) || tools <= 0) return '尚未建立（第一次会先连一次，之后按需启动）'
-  const state = String(lazyInfo.state ?? '')
-  const status = state === 'connected' ? '已连接' : state === 'starting' ? '正在连接' : '已缓存（未连接，调用时再连）'
-  const stale = lazyInfo.stale === true ? ' · 配置已变，下次调用会重连刷新' : ''
-  return `${tools} 个工具 · ${status}${stale}`
-}
-
-/**
- * A row's scope as the card should read it.
- *
- * `global` (or a missing value) is the every-agent case; anything else is a project path.
- *
- * The key already says 「作用域」, so the value must not repeat the word 「工作区」 — repeating
- * the label inside its own value makes the column read as `作用域 | 工作区：…`, i.e. the same
- * fact twice, and pushes the actual path further right where it is harder to scan.
- */
-export function scopeLabelOf(scope) {
-  const value = typeof scope === 'string' ? scope : ''
-  if (value === '' || value === 'global') return '全局'
-  return value
-}
-
-/** Detail pairs for a project-level entry (managed by the panel itself). */
-export function entryDetailPairs(server: ServerEntryShape = {}, scopeLabel = '') {
-  const transport = server.transport || 'streamable-http'
-  const args = Array.isArray(server.args) ? server.args.join(' ') : (server.args ?? '')
-  return [
-    ['传输', transport],
-    ...transportPairs(transport, {
-      command: server.command ?? '',
-      args,
-      env: server.env ?? '',
-      url: server.url ?? '',
-      headers: headersText(server.headers),
-    }),
-    ['范围', scopeLabel !== '' ? scopeLabel : '项目级'],
-    // 同上：项目条目也有自己的开关，不再用文字重复一遍启停状态。
-  ]
 }
 
 /** Flatten label/value pairs into alternating key and value nodes (JSX). */
@@ -272,7 +111,13 @@ export function toolsSummary(inventory) {
     if (inventory.tools.length === 0) return '暂无已注册的工具（可能未连接或该服务器没有工具）'
     return `${inventory.tools.length} 个工具`
   }
-  if (inventory?.state === 'absent') return '尚未发布该服务器的工具（刚添加的话稍等片刻）'
+  if (inventory?.state === 'absent') {
+    // 按需启动的服务器在第一次挂载前本来就没有工具行。说「刚添加的话稍等片刻」会让人
+    // 一直等一件不会自己发生的事——它要的是一次调用。
+    return inventory.lazy === true
+      ? '尚未建立缓存（第一次调用会先连一次，之后按需启动）'
+      : '尚未发布该服务器的工具（刚添加的话稍等片刻）'
+  }
   if (inventory?.kind === TOOL_ERROR_REASONS.hostStale) {
     return '需要重启 DSH 后可见（当前运行的 Host 是旧版本）'
   }

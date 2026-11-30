@@ -1,5 +1,5 @@
 import { Chevron } from '../components/chevron.jsx'
-import { detailNodes, rowDetailPairs, toolsForServer } from '../components/card.jsx'
+import { toolsForServer } from '../components/card.jsx'
 import { toolListNode } from '../components/toolList.jsx'
 
 /**
@@ -19,7 +19,6 @@ export function profileCardView({
   row, tier, rowKey, rowOpen, rowStatusScope, setExpanded, statusDot,
   pending, pendingText, rowOpsReady, enabledSwitch, moreMenu, menuItems,
   serverTools, serverToolsError, filterFor, leafOf, writeFilter, filterState, needsAuthNote,
-  lazyInfo,
 }) {
   // 摘要是官方连接器行的那一行灰字：传输方式 + 地址/命令。没有 target 的老行退回到
   // 行 id（+ 加载阶段），绝不空着——一行里两段文字只剩一段时，读起来像是加载失败。
@@ -42,6 +41,10 @@ export function profileCardView({
   const summary = row.target
     ? `${row.transport || "streamable-http"} · ${row.target}`
     : `${String(row.entryId).replace(/^include:/, "")}${row.phase ? ` · ${row.phase}` : ""}`
+  const inventory = toolsForServer(serverTools, row.serverName, serverToolsError)
+  // 按需启动的服务器在第一次挂载前没有工具行。那和「刚添加、稍等片刻」是两件事，
+  // 处理动作也不同（前者等一次调用即可，后者可能真出问题了），所以把 lazy 带进摘要。
+  const toolInventory = row.lazy === true ? { ...inventory, lazy: true } : inventory
   return (
     <li className="smp-card" key={`profile:${row.entryId}`}>
       <div className="smp-cardRow" key="row" onClick={onRowClick}>
@@ -82,8 +85,10 @@ export function profileCardView({
     </div>
       {rowOpen ? (
         <div className="smp-cardDetails" key="details">
-          <div className="smp-details" key="grid">{detailNodes(rowDetailPairs(row, lazyInfo))}</div>
-          {toolListNode(toolsForServer(serverTools, row.serverName, serverToolsError), `tools-${row.entryId}`, {
+          {/* 展开区只放工具清单。行 id、传输方式、地址/命令、启动方式都不在这里画：
+              摘要行已经写了「传输 · 地址/命令」，编辑弹窗里也有全量字段，详情再列一遍
+              就是同一件事的第二个出处，而两个出处迟早会漂移。 */}
+          {toolListNode(toolInventory, `tools-${row.entryId}`, {
             ...filterFor(row.serverName),
             leafOf: leafOf(row.serverName),
             onMode: (mode) => {

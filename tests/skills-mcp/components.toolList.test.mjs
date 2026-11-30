@@ -110,6 +110,16 @@ test('toolsSummary：四种状态的文案互不相同', () => {
   assert.equal(new Set([listed, empty, stale, absent, failed]).size, 5)
 })
 
+test('toolsSummary：按需启动的服务器没有工具行时说「尚未建立缓存」', () => {
+  // 懒行在第一次挂载前本来就没有工具行；说「刚添加的话稍等片刻」会让人一直等一件
+  // 不会自己发生的事——它要的是一次调用。
+  const lazy = { ...toolsForServer([], 'deepwiki', { reason: '', detail: '' }), lazy: true }
+  const text = toolsSummary(lazy)
+  assert.match(text, /尚未建立缓存/)
+  assert.match(text, /按需启动/)
+  assert.doesNotMatch(text, /稍等片刻/)
+})
+
 test('toolsSummary：未知原因回退到通用文案，不显示 undefined', () => {
   const text = toolsSummary(toolsForServer([], 'x', { reason: 'brand-new-code', detail: '' }))
   assert.equal(text, '工具清单不可读')
