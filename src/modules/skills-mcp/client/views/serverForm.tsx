@@ -10,21 +10,29 @@ import { toast } from '../../../../client/ui/toast.js'
 /** DOM-id namespace for this form's controls and their error slots. */
 const PREFIX = 'smp-server'
 
+/** 用同一套行编辑器的两种字段：都是 `KEY=VALUE` 的一行一个。 */
+type KvKind = 'headers' | 'env'
+
+const KV_TITLE: Record<KvKind, string> = { headers: '请求头', env: '环境变量' }
+
 /**
- * 请求头的 Key/Value 编辑器。
+ * 请求头 / 环境变量共用的 KEY=VALUE 行编辑器。
  *
  * 用组件内部的 rows 状态而不是「从字符串反解」：只有 key 非空的行**才**写进配置，
  * 但用户先填 Value 时那一行不能因此消失 —— 反解方案会在下一次渲染把它吞掉，
- * 这也是「只能加一个请求头」的成因。末尾永远留一个空行；「添加请求头」按钮
- * 保证即使不靠空行也能继续加。
+ * 这也是「只能加一个请求头」的成因。
+ *
+ * 加行只走标题右侧那枚「＋」图标：原来放在字段底部的整行按钮一遇到多行字段就
+ * 被推到视线之外，而且不读标题就不知道加的是什么。
  */
-function parseHeaderRows(value: any) {
+export function parseKeyValueRows(value: any, kind: KvKind) {
   const rows = String(value ?? '')
     .split('\n')
     .map((line) => line.trim())
     .filter((line) => line !== '')
     .map((line) => {
-      const colon = line.indexOf(':')
+      // 请求头历史上允许 `KEY: VALUE`，读的时候两种分隔符都认；环境变量只有等号。
+      const colon = kind === 'headers' ? line.indexOf(':') : -1
       const equals = line.indexOf('=')
       const at = colon >= 0 && (equals < 0 || colon < equals) ? colon : equals
       return at < 0
@@ -35,59 +43,71 @@ function parseHeaderRows(value: any) {
   return rows
 }
 
-function serializeHeaderRows(rows: any) {
+/**
+ * 落盘一律写 `KEY=VALUE`：Host 端请求头与环境变量都交给 `parseEnv`
+ * （`host/runtime/env.ts`），它只按第一个 `=` 切分 —— 写成 `KEY: VALUE` 的
+ * 请求头会被整行丢弃，看起来「填了却没生效」。
+ */
+export function serializeKeyValueRows(rows: any) {
   return rows
     .filter((row: any) => String(row.key ?? '').trim() !== '')
-    .map((row: any) => `${String(row.key).trim()}: ${String(row.value ?? '').trim()}`)
+    .map((row: any) => `${String(row.key).trim()}=${String(row.value ?? '').trim()}`)
     .join('\n')
 }
 
-function HeaderRows({ value, onChange }: any) {
+function KeyValueEditor({ kind, label, wide = true, value, onChange }: any) {
   const React = (globalThis as any).__dshReact
-  const [rows, setRows] = React.useState(() => parseHeaderRows(value))
+  const [rows, setRows] = React.useState(() => parseKeyValueRows(value, kind))
+  const title = label ?? KV_TITLE[kind as KvKind]
   const commit = (next: any) => {
     setRows(next)
-    onChange(serializeHeaderRows(next))
+    onChange(serializeKeyValueRows(next))
   }
-  const edit = (index: number, field: 'key' | 'value', text: string) => {
-    const next = rows.map((row: any, at: number) => (at === index ? { ...row, [field]: text } : row))
-    // 最后一行一旦被填，就再补一个空行，保证「填完还能接着填」。
-    const last = next[next.length - 1]
-    if (last !== undefined && (String(last.key).trim() !== '' || String(last.value).trim() !== '')) {
-      next.push({ key: '', value: '' })
-    }
-    commit(next)
+  const edit = (index: number, at: 'key' | 'value', text: string) => {
+    commit(rows.map((row: any, position: number) => (position === index ? { ...row, [at]: text } : row)))
   }
+  const isBlank = (row: any) => String(row.key ?? '').trim() === '' && String(row.value ?? '').trim() === ''
   return (
-    <div className="smp-kvRows">
-      {rows.map((row: any, index: number) => (
-        <div className="smp-kvRow" key={index}>
-          <input
-            className="smp-input" placeholder="Key" aria-label={`请求头 ${index + 1} 的名称`}
-            value={row.key}
-            onChange={(event: any) => edit(index, 'key', event.target.value)}
-          />
-          <input
-            className="smp-input" placeholder="Value" aria-label={`请求头 ${index + 1} 的值`}
-            value={row.value}
-            onChange={(event: any) => edit(index, 'value', event.target.value)}
-          />
-          {String(row.key).trim() === '' && String(row.value).trim() === '' ? null : (
-            <button
-              type="button" className="smp-kvRemove" aria-label={`删除请求头 ${index + 1}`}
-              onClick={() => commit(rows.filter((_: any, at: number) => at !== index))}
-            >
-              ×
-            </button>
-          )}
-        </div>
-      ))}
-      <button
-        type="button" className="smp-kvAdd"
-        onClick={() => commit([...rows, { key: '', value: '' }])}
-      >
-        + 添加请求头
-      </button>
+    <div className="smp-field" data-wide={Boolean(wide)}>
+      <span className="smp-fieldHead">
+        <span className="smp-label">{title}</span>
+        <button
+          type="button" className="smp-kvAddIcon" title={`添加${title}`} aria-label={`添加${title}`}
+          onClick={() => commit([...rows, { key: '', value: '' }])}
+        >
+          <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true" focusable="false">
+            <path d="M8 3.5v9M3.5 8h9" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" />
+          </svg>
+        </button>
+      </span>
+      <div className="smp-kvRows">
+        {rows.map((row: any, index: number) => (
+          <div className="smp-kvRow" key={index}>
+            <input
+              className="smp-input" placeholder="Key" aria-label={`${title} ${index + 1} 的名称`}
+              value={row.key}
+              onChange={(event: any) => edit(index, 'key', event.target.value)}
+            />
+            <input
+              className="smp-input" placeholder="Value" aria-label={`${title} ${index + 1} 的值`}
+              value={row.value}
+              onChange={(event: any) => edit(index, 'value', event.target.value)}
+            />
+            {isBlank(row) ? null : (
+              <button
+                type="button" className="smp-kvRemove" aria-label={`删除${title} ${index + 1}`}
+                onClick={() => {
+                  // 删到一行不剩会连输入框都没了，留一个空行让用户继续填。
+                  const next = rows.filter((_: any, position: number) => position !== index)
+                  commit(next.length === 0 ? [{ key: '', value: '' }] : next)
+                }}
+              >
+                ×
+              </button>
+            )}
+          </div>
+        ))}
+      </div>
     </div>
   )
 }
@@ -110,35 +130,6 @@ export function serverFormView({
     />,
     true,
   )
-  /**
-   * 请求头按「一行一个 KEY: VALUE」存储，编辑时拆成 key/value 两个输入框；
-   * 末尾永远留一个空行，填完自动多出一行，不需要单独的「添加」按钮（与官方一致）。
-   */
-  const headerPairs = () => {
-    const rows = String(draft.headers ?? '')
-      .split('\n')
-      .map((line) => line.trim())
-      .filter((line) => line !== '')
-      .map((line) => {
-        const colon = line.indexOf(':')
-        const equals = line.indexOf('=')
-        const at = colon >= 0 && (equals < 0 || colon < equals) ? colon : equals
-        return at < 0
-          ? { key: line, value: '' }
-          : { key: line.slice(0, at).trim(), value: line.slice(at + 1).trim() }
-      })
-    rows.push({ key: '', value: '' })
-    return rows
-  }
-  const writeHeaderRows = (rows: any) => {
-    setDraft({
-      ...draft,
-      headers: rows.filter((row: any) => String(row.key ?? '').trim() !== '')
-        .map((row: any) => `${String(row.key).trim()}: ${String(row.value ?? '').trim()}`)
-        .join('\n'),
-    })
-  }
-
   const save = () => {
     if (busy || pending) return
     if (simple) {
@@ -385,12 +376,17 @@ export function serverFormView({
                   <input className="smp-input" value={draft.oauthScope ?? ''} onChange={(e) => setDraft({ ...draft, oauthScope: e.target.value })} />
                 ))}
               </> : null}
-              {stdio ? secretField("env") : field("请求头", (
-                <HeaderRows
-                  value={draft.headers ?? ''}
-                  onChange={(headers: string) => setDraft({ ...draft, headers })}
-                />
-              ), true)}
+              {/* stdio 的环境变量与 http 的请求头是同一件事（都落成 `KEY=VALUE` 行），
+                  所以共用一套行编辑器；换乘 http 时标题跟着变，布局不再跳一档。 */}
+              <KeyValueEditor
+                // 换传输方式时两套值互不相干：换 key 让编辑器按新字段重新读行，
+                // 否则环境变量的行会被当成请求头显示（标题变了、内容还是旧的）。
+                key={stdio ? 'env' : 'headers'}
+                kind={stdio ? 'env' : 'headers'}
+                label={stdio ? '环境变量' : '请求头'}
+                value={(stdio ? draft.env : draft.headers) ?? ''}
+                onChange={(text: string) => setDraft({ ...draft, [stdio ? 'env' : 'headers']: text })}
+              />
             </>
           ) : compact ? (
             <details className="smp-addServerExtras" key={stdio ? "stdio-extras" : "http-extras"}>

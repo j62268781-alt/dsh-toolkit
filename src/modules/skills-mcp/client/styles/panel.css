@@ -38,10 +38,16 @@
 /* 描述：多行、随内容长高，和正文一样只到上限再滚。 */
 .smp-descInput{height:auto;min-height:64px;max-height:180px;padding:8px 10px;line-height:1.55;font-size:13px;width:100%;resize:vertical;field-sizing:content}
 
-/* 请求头：一行一个 key/value 输入对，末尾空行等于「再加一行」。 */
+/* 请求头 / 环境变量：一行一个 key/value 输入对，加行只走标题右侧的「＋」。 */
 .smp-kvRows{display:flex;flex-direction:column;gap:6px}
 .smp-kvRow{display:flex;align-items:center;gap:6px}
 .smp-kvRow .smp-input{flex:1 1 0;min-width:0}
+/* 加行的「＋」贴着标题右端：字段底部的整行按钮在多行字段里会被推到看不见，
+   也不说明加的是哪一种行。20×20 与卡片上的图标按钮同一档，不抢标题。 */
+.smp-fieldHead{display:flex;align-items:center;justify-content:space-between;gap:8px;min-width:0}
+.smp-kvAddIcon{box-sizing:border-box;flex:none;align-items:center;justify-content:center;width:20px;height:20px;padding:0;border:0;border-radius:var(--dsw-radius-sm);background:transparent;color:var(--dsw-alias-label-tertiary);cursor:pointer;display:inline-flex}
+.smp-kvAddIcon:hover{background:var(--dsw-alias-interactive-bg-hover);color:var(--dsw-alias-label-primary)}
+.smp-kvAddIcon:focus-visible{outline:var(--dsw-focus-ring-width) solid var(--dsw-focus-ring-color,var(--dsw-alias-state-business-primary));outline-offset:1px}
 .smp-kvRemove{flex:none;width:24px;height:24px;padding:0;border:0;border-radius:var(--dsw-radius-sm);background:transparent;color:var(--dsw-alias-label-tertiary);cursor:pointer;font-size:16px;line-height:1}
 .smp-kvRemove:hover{background:var(--dsw-alias-interactive-bg-hover);color:var(--dsw-alias-label-primary)}
 

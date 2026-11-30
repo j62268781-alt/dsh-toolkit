@@ -2,7 +2,9 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import React from 'react'
 import { draftFromRow } from '../../src/modules/skills-mcp/client/crud/servers.js'
-import { serverFormView } from '../../src/modules/skills-mcp/client/views/serverForm.jsx'
+import {
+  parseKeyValueRows, serializeKeyValueRows, serverFormView,
+} from '../../src/modules/skills-mcp/client/views/serverForm.jsx'
 
 globalThis.__dshReact = React
 
@@ -57,4 +59,31 @@ test('服务器表单只在按需启动时显示单一 MCP 入口开关，并保
   assert.equal(getControls().get(label).checked, true)
   getControls().get(label).onChange(false)
   assert.equal(draft.singleMcpEntry, false)
+})
+
+test('请求头与环境变量共用的行序列化：一律写等号，读入时请求头兼容冒号', () => {
+  // Host 端两种字段都走 parseEnv（只按第一个 `=` 切分），写冒号会被整行丢弃。
+  assert.equal(
+    serializeKeyValueRows([{ key: 'Authorization', value: 'Bearer example' }]),
+    'Authorization=Bearer example',
+  )
+  // 空 key 的行不落盘：末尾那个空行就是「再加一行」的位置。
+  assert.equal(serializeKeyValueRows([{ key: 'A', value: '1' }, { key: '', value: '' }]), 'A=1')
+  assert.equal(serializeKeyValueRows([{ key: '  A  ', value: ' 1 ' }]), 'A=1')
+  // 值里的等号保留：只切第一个分隔符。
+  assert.equal(serializeKeyValueRows([{ key: 'A', value: 'b=c' }]), 'A=b=c')
+
+  // 读：请求头两种写法都认（历史数据是 `KEY: VALUE`）。
+  assert.deepEqual(
+    parseKeyValueRows('Authorization: Bearer example\nX-Api-Key=abc', 'headers'),
+    [{ key: 'Authorization', value: 'Bearer example' }, { key: 'X-Api-Key', value: 'abc' }, { key: '', value: '' }],
+  )
+  // 环境变量只认等号 —— 值里的冒号（URL）不能被当成分隔符。
+  assert.deepEqual(
+    parseKeyValueRows('HOME_PAGE=http://example.com', 'env'),
+    [{ key: 'HOME_PAGE', value: 'http://example.com' }, { key: '', value: '' }],
+  )
+  // 末尾永远留一个空行；空输入也留一行，否则连输入框都没有。
+  assert.deepEqual(parseKeyValueRows('', 'env'), [{ key: '', value: '' }])
+  assert.deepEqual(parseKeyValueRows(undefined, 'headers'), [{ key: '', value: '' }])
 })
