@@ -22,6 +22,10 @@
 
 ### 变更
 
+- **skills-mcp**：启动时自动把旧 `dsh-mcp-client` MCP 行迁移成官方
+  `dsh-mcp-manager/server` 行（项目级转全局、`lazy` 转 `toolLoading: on-demand`、
+  OAuth 只留 `credentialKey`），迁移后删除旧行；坏行跳过并保留、写前备份、重复执行幂等。
+
 - **theme**：设置页左栏宽度改为与工作区列的最小宽度一致（native 264 / codex 220），
   由 `sidebar.ts` 的 `workspaceMinWidth()` 提供并写进 `--sk-settings-nav-w`；
   原先写死的 `clamp(200px, 22vw, 250px)` 让左栏总比工作区窄一截。

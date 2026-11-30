@@ -94,6 +94,18 @@ export declare function legacyServerRowConfig(entry: any): {
  * @returns the number of changed fields/entries, or 0 when there was nothing to do.
  */
 export declare function migratePanelConfig(ctx: any): Promise<any>;
+/**
+ * 一次性迁移：旧 `dsh-mcp-client` 行 → 官方 `dsh-mcp-manager/server` 行。
+ *
+ * 纯搬运，不改连接参数（投影规则见 `mcp/official.ts`）：项目级行转全局、懒加载行转
+ * `toolLoading: on-demand`、坏行跳过并**保留旧行**（删了就真丢了）。
+ *
+ * 与其它写路径共用同一把文件锁与同一份备份；整份文档改完才落盘，所以中途失败不会留下
+ * 「官方行写了一半、旧行删了一半」的状态；重复执行是幂等的（第二次没有旧行可搬）。
+ *
+ * @returns `{ added, removed, skipped }`；`added === 0 && removed === 0` 表示无需迁移。
+ */
+export declare function migrateRowsToOfficial(ctx: any): Promise<any>;
 export declare function applyRowOp(ctx: any, op: any): Promise<any>;
 /**
  * Turn this plugin's legacy `config.servers` entries into `mcp-client` rows.

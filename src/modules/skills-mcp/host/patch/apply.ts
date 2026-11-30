@@ -57,6 +57,7 @@ export const YAML_JS_TAG = { tag: 'tag:yaml.org,2002:js', resolve: (value: any) 
 import { MCP_MODULE, insertRow, locateRow, removeRow, rowConfigValue, rowOwnedByPlugin, rowScopeOf, setRowConfigField, setRowDisabled } from './rows.js'
 import { dshHome, parseEnv, splitArgs } from '../runtime/env.js'
 import { connectionFields } from '../mcp/connection.js'
+import { LEGACY_MODULE, OFFICIAL_MODULE, migrationPlan } from '../mcp/official.js'
 import { NAME, LEGACY_NAME } from '../identity.js'
 import { scopeRoot } from '../skills/reconcile.js'
 import { renderSkillMarkdown } from '../skills/write.js'
@@ -335,6 +336,70 @@ export async function migratePanelConfig(ctx: any) {
     await io.writeFileAtomic(path, after, {})
     ctx.logger?.info?.('dsh-toolkit-skills-mcp: migrated %d legacy config item(s)', changed)
     return changed
+  })
+}
+
+/**
+ * 一次性迁移：旧 `dsh-mcp-client` 行 → 官方 `dsh-mcp-manager/server` 行。
+ *
+ * 纯搬运，不改连接参数（投影规则见 `mcp/official.ts`）：项目级行转全局、懒加载行转
+ * `toolLoading: on-demand`、坏行跳过并**保留旧行**（删了就真丢了）。
+ *
+ * 与其它写路径共用同一把文件锁与同一份备份；整份文档改完才落盘，所以中途失败不会留下
+ * 「官方行写了一半、旧行删了一半」的状态；重复执行是幂等的（第二次没有旧行可搬）。
+ *
+ * @returns `{ added, removed, skipped }`；`added === 0 && removed === 0` 表示无需迁移。
+ */
+export async function migrateRowsToOfficial(ctx: any) {
+  const profile = ctx.get?.('profileContext') ?? ctx.profileContext
+  if (typeof profile?.dir !== 'string' || profile.dir === '') return { added: 0, removed: 0, skipped: [] as any[] }
+  const path = join(profile.dir, 'cordis.patch.yml')
+  return withPatchQueue(resolve(profile.dir, 'package.json'), async () => {
+    const before = await readFile(path, 'utf8')
+    const document = parseDocument(before, { customTags: [YAML_JS_TAG] })
+    if (document.errors[0] !== undefined) throw document.errors[0]
+    if (!isSeq(document.contents)) throw new Error('profile patch must be a YAML sequence')
+
+    const legacyRows: any[] = []
+    const officialNames = new Set<string>()
+    const walk = (row: any) => {
+      if (!isMap(row)) return
+      const name = row.get('name')
+      const id = row.get('id')
+      if (typeof id !== 'string' || id === '') return
+      const config = row.get('config')
+      const parsed = isMap(config) ? config.toJSON() : {}
+      if (name === OFFICIAL_MODULE) {
+        const serverName = String(parsed?.serverName ?? '')
+        if (serverName !== '') officialNames.add(serverName)
+        return
+      }
+      if (name !== LEGACY_MODULE) return
+      if (row.get('group') !== undefined) return
+      legacyRows.push({ id, config: parsed })
+    }
+    for (const item of document.contents.items) {
+      if (!isMap(item)) continue
+      const insert = item.get('insert')
+      if (isSeq(insert)) for (const row of insert.items) walk(row)
+      else walk(item)
+    }
+    if (legacyRows.length === 0) return { added: 0, removed: 0, skipped: [] as any[] }
+
+    const plan = migrationPlan(legacyRows, { existing: [...officialNames] })
+    if (plan.changed === 0) return { added: 0, removed: 0, skipped: plan.skipped }
+    for (const row of plan.rows) insertRow(document, row.id, row.config, { module: OFFICIAL_MODULE })
+    for (const id of plan.removed) removeRow(document, id)
+
+    const after = document.toString()
+    parseDocument(after, { customTags: [YAML_JS_TAG] })   // gate: never write invalid YAML
+    await backupPatch(before)
+    await io.writeFileAtomic(path, after, {})
+    ctx.logger?.info?.('dsh-toolkit-skills-mcp: 已迁移 %d 条旧 MCP 行到官方 manager，移除旧行 %d 条', plan.rows.length, plan.removed.length)
+    for (const skipped of plan.skipped) {
+      ctx.logger?.warn?.('dsh-toolkit-skills-mcp: 旧 MCP 行 %s 未迁移（已保留）：%s', skipped.id, skipped.reason)
+    }
+    return { added: plan.rows.length, removed: plan.removed.length, skipped: plan.skipped }
   })
 }
 

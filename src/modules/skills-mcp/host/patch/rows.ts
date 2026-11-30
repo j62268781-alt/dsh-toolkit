@@ -125,7 +125,8 @@ export function setRowDisabled(document: any, entryId: any, disabled: any) {
  * mount path needs to read.
  */
 export function insertRow(document: any, id: any, config: any, options: any = {}) {
-  const row: any = { id, name: MCP_MODULE, config }
+  // `module` 让调用方决定写哪种行：迁移写官方行，旧路径仍写 mcp-client 行。
+  const row: any = { id, name: options.module ?? MCP_MODULE, config }
   if (options.disabled === true) row.disabled = true
   const contents = document.contents
   if (isSeq(contents)) {

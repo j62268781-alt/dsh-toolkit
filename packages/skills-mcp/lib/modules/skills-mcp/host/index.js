@@ -22,7 +22,7 @@ import { resolveDshHome } from '@deepseek-ai/dsh-home-paths';
 import { setHomeResolver } from './runtime/env.js';
 import * as mcpClient from '@deepseek-ai/dsh-mcp-client';
 import { withFileLock, writeFileAtomic } from '@deepseek-ai/dsh-atomic-write';
-import { applyRowOp, migratePanelConfig, setPatchIO } from './patch/apply.js';
+import { applyRowOp, migratePanelConfig, migrateRowsToOfficial, setPatchIO } from './patch/apply.js';
 import { scanImportSource } from './import/scan.js';
 import { registerImportRoute } from './import/route.js';
 import { beat } from './diagnostics/heartbeat.js';
@@ -858,6 +858,36 @@ export function apply(ctx, config) {
             beat(lastBeat);
         }
     };
+    /**
+     * 一次性自动迁移：旧 `dsh-mcp-client` 行 → 官方 `dsh-mcp-manager/server` 行。
+     *
+     * 只在官方 manager 在场时做（没有它，官方行没人挂载，迁移等于把服务器关掉）。
+     * 写盘与其它命令共用同一把锁和备份；失败时旧行原样保留。
+     */
+    const managerService = (() => { try {
+        return ctx.get?.('mcpManager');
+    }
+    catch {
+        return undefined;
+    } })();
+    if (managerService !== undefined) {
+        void migrateRowsToOfficial(ctx).then((result) => {
+            if (result.added === 0 && result.removed === 0)
+                return;
+            ctx.logger.info('dsh-toolkit-skills-mcp: 已把 %d 条旧 MCP 行迁移到官方 manager（移除旧行 %d 条）', result.added, result.removed);
+            const file = patchFileOf(ctx);
+            if (file === '')
+                return;
+            void refreshPatchRows(file, { force: true }).then(() => {
+                try {
+                    tick({ force: true });
+                }
+                catch { /* 下一次 tick 会再试 */ }
+            });
+        }).catch((error) => {
+            ctx.logger.warn('dsh-toolkit-skills-mcp: 旧 MCP 行迁移失败，旧行保持不变：%s', String(error?.message ?? error));
+        });
+    }
     ctx.effect(() => {
         tick();
         // 缓存读完之后再对账一次：第一轮 tick 时 `cacheLoaded` 还是 false，懒服务器被跳过了。
