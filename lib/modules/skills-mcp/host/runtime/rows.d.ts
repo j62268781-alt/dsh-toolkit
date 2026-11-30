@@ -45,6 +45,8 @@ export declare function configuredServers(ctx: any): {
     enabled: boolean;
     legacy: boolean;
     runtime: string;
+    cwd: any;
+    oauth: any;
     phase: string;
     loaderManaged: boolean;
 }[];

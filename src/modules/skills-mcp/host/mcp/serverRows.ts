@@ -128,6 +128,9 @@ export function serverFromRow(entry: any) {
      * 这里与 `serverSetKey` 必须一起改。
      */
     runtime: row.runtime === 'auto' ? 'auto' : 'system',
+    /** 官方表单用得上的原始字段：工作目录与 OAuth 配置。 */
+    cwd: typeof row.cwd === 'string' ? row.cwd : '',
+    oauth: official ? (row.oauth ?? null) : null,
     phase: phaseOf(entry),
     /** True for rows the Loader connects itself (global, eager). Lazy rows are ours. */
     loaderManaged: scope === GLOBAL_SCOPE && !lazy,

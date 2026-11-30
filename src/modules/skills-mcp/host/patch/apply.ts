@@ -451,6 +451,22 @@ export async function applyRowOp(ctx: any, op: any) {
        * 投影，这样官方页与设置页看到的是同一份数据，也由官方负责挂载。
        * 没有官方栈的老宿主保持旧行为（写 `mcp-client` 行）。
        */
+      /** 官方表单的认证选项 → 行配置：token 折成请求头，oauth 折成 credentialKey。 */
+      const applyAuth = (target: any) => {
+        const auth = String(op.auth ?? 'none')
+        if (auth === 'token' && String(op.token ?? '') !== '') {
+          const headers = { ...(target.headers ?? {}) }
+          headers.Authorization = `Bearer ${op.token}`
+          target.headers = headers
+        } else if (auth === 'oauth') {
+          const oauth: any = { credentialKey: `mcp-client/${target.serverName}` }
+          if (String(op.clientId ?? '') !== '') oauth.clientId = op.clientId
+          if (String(op.oauthScope ?? '') !== '') oauth.scope = op.oauthScope
+          target.oauth = oauth
+        }
+        if (String(op.cwd ?? '') !== '') target.cwd = op.cwd
+        return target
+      }
       const managerPresent = (() => {
         try {
           const manager: any = ctx.get?.('mcpManager') ?? ctx.mcpManager
@@ -458,7 +474,7 @@ export async function applyRowOp(ctx: any, op: any) {
           return typeof manager?.restart === 'function' || typeof manager?.list === 'function'
         } catch { return false }
       })()
-      const written = managerPresent ? officialConfigFromLegacy(config) : { ok: true, config }
+      const written = managerPresent ? officialConfigFromLegacy(applyAuth(config)) : { ok: true, config }
       if (!written.ok) throw new Error(`无法写入官方 MCP 行：${written.reason}`)
       const rowConfig = written.config
       const rowId = op.entryId !== '' ? op.entryId : (managerPresent ? officialRowId(String(rowConfig.serverName ?? '')) : `mcp-${op.serverName}`)

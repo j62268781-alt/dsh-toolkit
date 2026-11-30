@@ -198,7 +198,48 @@ export function serverFormView({
                 />
               ))
             : null}
-          {compact || simple ? (
+          {simple ? (
+            /* 官方「添加自定义服务器」同款字段：stdio = 命令/参数/环境变量/工作目录；
+               http = 地址/认证方式（无 · Bearer Token · OAuth）/请求头。 */
+            <>
+              {stdio ? field("工作目录（可选）", (
+                <input
+                  className="smp-input" value={draft.cwd ?? ''} placeholder="/Users/you/project"
+                  onChange={(e) => setDraft({ ...draft, cwd: e.target.value })}
+                />
+              ), true) : null}
+              {!stdio ? field("认证方式", (
+                primitives?.SegmentedControl !== undefined ? (
+                  <primitives.SegmentedControl
+                    id="smp-mcp-auth" label="认证方式" value={draft.auth ?? 'none'}
+                    options={[{ value: 'none', label: '无' }, { value: 'token', label: 'Bearer Token' }, { value: 'oauth', label: 'OAuth' }]}
+                    onChange={(next) => setDraft({ ...draft, auth: next })}
+                  />
+                ) : (
+                  <select className="smp-select" value={draft.auth ?? 'none'} onChange={(e) => setDraft({ ...draft, auth: e.target.value })}>
+                    <option value="none" key="n">无</option>
+                    <option value="token" key="t">Bearer Token</option>
+                    <option value="oauth" key="o">OAuth</option>
+                  </select>
+                )
+              ), true) : null}
+              {!stdio && draft.auth === 'token' ? field("Bearer Token", (
+                <input
+                  className="smp-input" type="password" value={draft.token ?? ''} placeholder="粘贴访问令牌"
+                  onChange={(e) => setDraft({ ...draft, token: e.target.value })}
+                />
+              ), true) : null}
+              {!stdio && draft.auth === 'oauth' ? <>
+                {field("OAuth Client ID（可选）", (
+                  <input className="smp-input" value={draft.clientId ?? ''} onChange={(e) => setDraft({ ...draft, clientId: e.target.value })} />
+                ))}
+                {field("Scope（可选）", (
+                  <input className="smp-input" value={draft.oauthScope ?? ''} onChange={(e) => setDraft({ ...draft, oauthScope: e.target.value })} />
+                ))}
+              </> : null}
+              {secretField(stdio ? "env" : "headers")}
+            </>
+          ) : compact ? (
             <details className="smp-addServerExtras" key={stdio ? "stdio-extras" : "http-extras"}>
               <summary>{stdio ? "环境变量" : "认证请求头"}</summary>
               {secretField(stdio ? "env" : "headers")}
@@ -337,7 +378,9 @@ export function serverFormView({
   if (Modal !== undefined) {
     const Button = primitives.Button ?? "button"
     return (
-      <Modal key="add-server" open title="添加服务器" closeLabel="关闭"
+      <Modal key="add-server" open
+        title={simple ? (profileEntry === null ? '添加 MCP 服务器' : '编辑 MCP 服务器') : '添加服务器'}
+        closeLabel="关闭"
         className="smp-addServerDialog" contentClassName="smp-addServerContent"
         onClose={(event) => {
           // The host shares onClose between the backdrop, close button and Escape.

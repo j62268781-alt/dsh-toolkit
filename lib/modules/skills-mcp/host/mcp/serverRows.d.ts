@@ -84,6 +84,9 @@ export declare function serverFromRow(entry: any): {
      * 这里与 `serverSetKey` 必须一起改。
      */
     runtime: string;
+    /** 官方表单用得上的原始字段：工作目录与 OAuth 配置。 */
+    cwd: any;
+    oauth: any;
     phase: string;
     /** True for rows the Loader connects itself (global, eager). Lazy rows are ours. */
     loaderManaged: boolean;
@@ -145,6 +148,9 @@ export declare function serverRows(ctxLoaderEntries: any): {
      * 这里与 `serverSetKey` 必须一起改。
      */
     runtime: string;
+    /** 官方表单用得上的原始字段：工作目录与 OAuth 配置。 */
+    cwd: any;
+    oauth: any;
     phase: string;
     /** True for rows the Loader connects itself (global, eager). Lazy rows are ours. */
     loaderManaged: boolean;

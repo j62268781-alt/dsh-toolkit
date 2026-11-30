@@ -119,6 +119,12 @@ function commonFields(draft) {
      * 有 bug 了吗」是对的，这就是那个 bug。
      */
     runtime: draft.runtime === 'auto' ? 'auto' : 'system',
+    // 官方表单的核心字段：工作目录与 HTTP 认证（none / token / oauth）。
+    cwd: typeof draft.cwd === 'string' ? draft.cwd : '',
+    auth: draft.auth ?? 'none',
+    token: typeof draft.token === 'string' ? draft.token : '',
+    clientId: typeof draft.clientId === 'string' ? draft.clientId : '',
+    oauthScope: typeof draft.oauthScope === 'string' ? draft.oauthScope : '',
     ...connectionDraft(draft),
   }
 }
@@ -225,6 +231,12 @@ export function draftFromRow(row) {
     lazy: row.lazy === true,
     manualToolCache: row.manualToolCache === true,
     singleMcpEntry: row.singleMcpEntry === true,
+    cwd: row.cwd ?? '',
+    // 认证只从官方行回填：`oauth` 存在即为 oauth；否则有 Authorization 头视为 token 模式。
+    auth: row.oauth !== undefined && row.oauth !== null ? 'oauth' : (/^\s*Authorization\s*:/im.test(String(row.headersText ?? '')) ? 'token' : 'none'),
+    token: '',
+    clientId: row.oauth?.clientId ?? '',
+    oauthScope: row.oauth?.scope ?? '',
     ...connectionDraft(row),
   }
 }

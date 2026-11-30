@@ -14,6 +14,17 @@ export declare const RowOp: z<Schemastery.ObjectS<NoInfer<{
     env: z<string, string, "defined">;
     /** HTTP headers, one KEY=VALUE per line. */
     headers: z<string, string, "defined">;
+    /** stdio 的工作目录（官方表单的 cwd）。 */
+    cwd: z<string, string, "defined">;
+    /**
+     * HTTP 认证方式，与官方「添加自定义服务器」一致：`none` / `token` / `oauth`。
+     * `token` 落成 `Authorization: Bearer <token>` 请求头；`oauth` 落成官方行的
+     * `oauth.credentialKey`（授权记录归官方凭证服务）。
+     */
+    auth: z<string, string, "defined">;
+    token: z<string, string, "defined">;
+    clientId: z<string, string, "defined">;
+    oauthScope: z<string, string, "defined">;
     /**
      * stdio 用哪个 npm 家族：`system`（默认）或 `auto`（跟随 Harness 自带的 node + pnpx）。
      *
@@ -92,6 +103,17 @@ export declare const RowOp: z<Schemastery.ObjectS<NoInfer<{
     env: z<string, string, "defined">;
     /** HTTP headers, one KEY=VALUE per line. */
     headers: z<string, string, "defined">;
+    /** stdio 的工作目录（官方表单的 cwd）。 */
+    cwd: z<string, string, "defined">;
+    /**
+     * HTTP 认证方式，与官方「添加自定义服务器」一致：`none` / `token` / `oauth`。
+     * `token` 落成 `Authorization: Bearer <token>` 请求头；`oauth` 落成官方行的
+     * `oauth.credentialKey`（授权记录归官方凭证服务）。
+     */
+    auth: z<string, string, "defined">;
+    token: z<string, string, "defined">;
+    clientId: z<string, string, "defined">;
+    oauthScope: z<string, string, "defined">;
     /**
      * stdio 用哪个 npm 家族：`system`（默认）或 `auto`（跟随 Harness 自带的 node + pnpx）。
      *

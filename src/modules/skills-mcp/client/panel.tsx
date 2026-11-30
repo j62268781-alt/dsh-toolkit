@@ -719,7 +719,7 @@ export function createPanel(React, primitives) {
       const rowOpen = expanded === rowKey
       const rowStatusScope = isGlobalTier ? '' : (row.scope ?? '')
       if (editing?.kind === 'mcp' && editing.tier === tier && editing.id === row.entryId) {
-        return serverForm({ tier, scope: row.scope ?? 'global' })
+        return serverForm({ tier, scope: row.scope ?? 'global', simple: officialMode })
       }
       const inflightInfo = inflight[inflightKeyForRow(row.entryId)]
       const spinning = inflightInfo !== undefined && inflightInfo.confirmed !== true && inflightInfo.kind !== 'toggle'
@@ -842,7 +842,8 @@ export function createPanel(React, primitives) {
 
     function serverForm(tier) {
       const profileEntry = typeof editing?.profile === 'string' && editing.profile !== '' ? editing.profile : null
-      const compact = profileEntry === null
+      // 官方托管模式下新增与编辑都走弹窗（与官方「自定义服务器」一致）。
+      const compact = profileEntry === null || tier?.simple === true
       return serverFormView({
         tier, editing, draft, setDraft, scopeDraft, setScopeDraft, projectChoices,
         error: serverFormError, busy, switchControl, compact, primitives,
