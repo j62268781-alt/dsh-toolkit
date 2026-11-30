@@ -39,6 +39,9 @@ function page(t, html) {
     MutationObserver: dom.window.MutationObserver,
     KeyboardEvent: dom.window.KeyboardEvent,
     Event: dom.window.Event,
+    // settings-nav 用裸 getComputedStyle 判断 `display: contents` 的 slot 包装，
+    // 它是浏览器全局；跑在 jsdom 里必须显式接上，否则每个用例都抛 ReferenceError。
+    getComputedStyle: dom.window.getComputedStyle.bind(dom.window),
   }
   for (const [name, value] of Object.entries(values)) {
     original.set(name, Object.getOwnPropertyDescriptor(globalThis, name))
