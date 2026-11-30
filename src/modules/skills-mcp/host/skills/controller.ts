@@ -4,7 +4,7 @@ import { SkillRequest } from '../config.js'
 import { configuredWorkspaces } from '../runtime/rows.js'
 import { beat } from '../diagnostics/heartbeat.js'
 import { agentsHome, projectRootOf } from './reconcile.js'
-import { bodyOf, discoverSkills } from './discover.js'
+import { bodyOfFull, discoverSkills } from './discover.js'
 import { createSkill, deleteSkill, renameSkill, updateSkill, writableRoots } from './write.js'
 import { registerSkillRoute } from './route.js'
 import { registerSkillReadRoute } from './read.js'
@@ -171,7 +171,8 @@ export function createSkillsController(ctx: any, { agents, lastBeat, refresh }: 
       if (!isKnown()) return { ok: false, reason: '该技能不在当前扫描结果里' }
       try {
         const text = await readFile(path, 'utf8')
-        return { ok: true, reason: '', name: '', body: bodyOf(text), at: new Date().toISOString() }
+        // 读取给预览/编辑器用：必须是完整正文（截断版本被保存后会截短文件）。
+        return { ok: true, reason: '', name: '', body: bodyOfFull(text), at: new Date().toISOString() }
       } catch (error: any) {
         return { ok: false, reason: String(error?.message ?? error) }
       }

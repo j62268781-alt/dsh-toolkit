@@ -145,8 +145,12 @@ export function skillDialogView({
           </>
         ))}
         {field('描述', (
-          <input className="smp-input" value={draft.description ?? ''} placeholder="一句话说明何时使用它"
-                 onChange={(event) => onDescription(event.target.value)} />
+          // 描述常常是一两段话，单行 input 里看不全也改不动；textarea 会随内容长高。
+          <textarea
+            className="smp-descInput" rows={3}
+            value={draft.description ?? ''} placeholder="说明这个技能解决什么问题、什么时候该用它"
+            onChange={(event) => onDescription(event.target.value)}
+          />
         ))}
         {field('正文（SKILL.md 的内容）', (
           <>

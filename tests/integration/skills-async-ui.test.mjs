@@ -119,11 +119,11 @@ test('Skills editing cancellation protects the next draft and its pending state'
     action(1, '编辑')
     reads[0].resolve(reply({ ok: true, body: 'STALE EDIT BODY' }))
     await settle()
-    assert.doesNotMatch(String(panel.find(node => node.type === 'textarea')?.props.value), /STALE EDIT BODY/)
+    assert.doesNotMatch(String(panel.find(node => node.type === 'textarea' && node.props?.id === 'smp-skill-body')?.props.value), /STALE EDIT BODY/)
     assert.ok(panel.find(node => node.type === 'button' && node.props.disabled === true && /保存/.test(textOf(node))), 'the second read is still pending')
     reads[1].resolve(reply({ ok: true, body: 'CURRENT EDIT BODY' }))
     await settle()
-    assert.equal(panel.find(node => node.type === 'textarea')?.props.value, 'CURRENT EDIT BODY')
+    assert.equal(panel.find(node => node.type === 'textarea' && node.props?.id === 'smp-skill-body')?.props.value, 'CURRENT EDIT BODY')
     assert.equal(panel.byText('保存')?.props.disabled, false)
   } finally { panel.restore() }
 })

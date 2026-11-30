@@ -20,6 +20,14 @@ export declare function parseFrontmatter(markdown: any): any;
  * preserves (a body starting with an indented block is legitimate, e.g. inside a code fence).
  */
 export declare function bodyOf(markdown: any): string;
+/**
+ * 完整正文，不设上限。
+ *
+ * 投影（列表）里带 body 只为「不用再请求一次」；预览与编辑器要的是**原文**：
+ * 截断后的正文一旦被编辑器保存，就会把用户的 SKILL.md 截短 —— 所以读取路由必须
+ * 走这个函数，而不是带上投影用的 4KB 上限。
+ */
+export declare function bodyOfFull(markdown: any): string;
 /** Scan one root; a missing root simply yields nothing. */
 export declare function scanSkillRoot(root: any): Promise<{
     name: any;

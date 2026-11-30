@@ -174,7 +174,8 @@ test('Skills：编辑磁盘技能加载正文后 POST /skills，成功即更新�
     await panel.settle()
     assert.ok(panel.byText('保存') !== null, '磁盘技能应打开编辑对话框')
     // 正文来自 GET /skill，不是 settings。
-    const body = panel.find((node) => node.type === 'textarea')
+    // 描述也是 textarea 了：正文按 id 精确定位。
+    const body = panel.find((node) => node.type === 'textarea' && node.props?.id === 'smp-skill-body')
     assert.equal(body?.props?.value, '# 旧正文', '正文没有从 /skill 读取')
     panel.change(body, '# 新正文')
     panel.click(panel.byText('保存'))

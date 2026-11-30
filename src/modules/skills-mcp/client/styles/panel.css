@@ -6,9 +6,9 @@
 .smp-page{box-sizing:border-box;width:100%;color:var(--dsw-alias-label-primary);flex-direction:column;align-items:stretch;gap:14px;display:flex}
 .smp-pageHead{box-sizing:border-box;justify-content:space-between;align-items:flex-start;gap:16px;display:flex}
 .smp-toolbar{justify-content:flex-end;align-items:center;gap:8px;display:flex;flex:none}
-.smp-input,.smp-select,.smp-textarea{box-sizing:border-box;font:inherit;color:var(--dsw-alias-label-primary);background:var(--dsw-alias-bg-layer-1);border:.5px solid var(--dsw-alias-border-l3);border-radius:var(--dsw-radius-md);padding:0 10px;height:32px;font-size:13px}
+.smp-input,.smp-select,.smp-textarea,.smp-descInput{box-sizing:border-box;font:inherit;color:var(--dsw-alias-label-primary);background:var(--dsw-alias-bg-layer-1);border:.5px solid var(--dsw-alias-border-l3);border-radius:var(--dsw-radius-md);padding:0 10px;height:32px;font-size:13px}
 .smp-textarea{height:auto;min-height:84px;padding:8px 10px;line-height:1.55;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:12px}
-.smp-input:focus-visible,.smp-select:focus-visible,.smp-textarea:focus-visible{outline:var(--dsw-focus-ring-width) solid var(--dsw-focus-ring-color,var(--dsw-alias-state-business-primary));outline-offset:1px}
+.smp-input:focus-visible,.smp-select:focus-visible,.smp-textarea:focus-visible,.smp-descInput:focus-visible{outline:var(--dsw-focus-ring-width) solid var(--dsw-focus-ring-color,var(--dsw-alias-state-business-primary));outline-offset:1px}
 /* 作用域选择器（表单内）：下拉 + 自定义路径输入并排，跟随表单字段宽度。 */
 .smp-scopePick{display:flex;flex-direction:column;gap:6px;min-width:0}
 .smp-scopePick .smp-select{width:100%}
@@ -35,6 +35,9 @@
 .smp-cardActions .smp-actionsRow{margin:0;gap:4px}
 .smp-cardActions .smp-button{box-sizing:border-box;height:28px;padding:0 10px;font-size:12px;line-height:18px;border-radius:var(--dsw-radius-sm)}
 .smp-cardDescription{color:var(--dsw-alias-label-secondary);font-size:12px;line-height:18px;white-space:pre-wrap;overflow-wrap:anywhere}
+/* 描述：多行、随内容长高，和正文一样只到上限再滚。 */
+.smp-descInput{height:auto;min-height:64px;max-height:180px;padding:8px 10px;line-height:1.55;font-size:13px;width:100%;resize:vertical;field-sizing:content}
+
 /* MCP 卡片与技能卡片同一套外观（`.smp-card` 的描边/圆角/内边距 + `.smp-cards` 的
    14px 间距）；这里只补两件技能卡片没有的东西：48px 图标框与单行摘要。 */
 .smp-cardIcon{display:inline-flex;flex:none;align-items:center;justify-content:center;width:48px;height:48px;border:.5px solid var(--dsw-alias-border-l3);border-radius:var(--dsw-radius-lg);color:var(--dsw-alias-label-secondary)}
@@ -220,9 +223,15 @@ div[role='dialog']:has(.smp-skillDialogBody),
 [class*='Modal']:has(.smp-skillDialogBody) {
   width: min(940px, 92vw) !important;
   max-width: 92vw !important;
+  /* 弹窗上下各留 48px：宿主遮罩是居中 flex，限高后自动居中，不会顶到窗口边缘。
+     内容超过这个高度时由正文区自己滚动，而不是把整块弹窗撑出视口。 */
+  max-height: calc(100vh - 96px) !important;
 }
 
 .smp-previewWrap {
+  /* 弹窗被限高后，标题/说明之外的高度全给正文，超出部分在这里滚动。 */
+  min-height: 0;
+  overflow: auto;
   /* Measured geometry inside the official modal (dialog 250→1190):
        description slot  274 → 1166  (892 wide, padded 24 on both sides)
        children slot     274 → 1214  (940 wide, no right gutter)
@@ -255,7 +264,8 @@ div[role='dialog']:has(.smp-skillDialogBody),
      footer) or a long body pushes the dialog past the window. Measured chrome is
      ~180-210px, so subtract it from the viewport rather than using a bare vh. */
   min-height: min(46vh, calc(100vh - 260px));
-  max-height: min(70vh, calc(100vh - 210px));
+  /* 高度交给外层的 `.smp-previewWrap` 控制：正文完整展示，读不完就滚动。 */
+  max-height: none;
   width: auto;
   max-width: 100%;
   box-sizing: border-box;

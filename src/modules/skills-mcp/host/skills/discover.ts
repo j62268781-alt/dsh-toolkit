@@ -68,9 +68,20 @@ const BODY_LIMIT = 4000
 export function bodyOf(markdown: any) {
   // Trailing spaces on the `---` line are tolerated; the two separator newlines are consumed;
   // anything after that is content, indentation included.
-  const text = String(markdown ?? '').replace(/^---\r?\n[\s\S]*?\r?\n---[ \t]*\r?\n(?:\r?\n)?/, '')
+  const text = bodyOfFull(markdown)
   if (text.length <= BODY_LIMIT) return text
   return `${text.slice(0, BODY_LIMIT)}\n\n…（已截断，完整内容见文件）`
+}
+
+/**
+ * 完整正文，不设上限。
+ *
+ * 投影（列表）里带 body 只为「不用再请求一次」；预览与编辑器要的是**原文**：
+ * 截断后的正文一旦被编辑器保存，就会把用户的 SKILL.md 截短 —— 所以读取路由必须
+ * 走这个函数，而不是带上投影用的 4KB 上限。
+ */
+export function bodyOfFull(markdown: any) {
+  return String(markdown ?? '').replace(/^---\r?\n[\s\S]*?\r?\n---[ \t]*\r?\n(?:\r?\n)?/, '')
 }
 
 /** Read one directory bundle or flat markdown file into a skill record. */

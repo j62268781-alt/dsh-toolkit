@@ -19,7 +19,7 @@ test('客户端删除流程：删除中不出现按钮边框，回执到达后�
     click(find((node) => String(node.props.className ?? '').includes('smp-tab') && textOf(node).startsWith('技能')))
     click(byClass('smp-button', '添加技能'))
     change(panel.byPlaceholder('例如 my-skill'), 'test-skills')
-    change(panel.byPlaceholder('一句话说明何时使用它'), 'test-skills')
+    change(panel.byPlaceholder('说明这个技能解决什么问题、什么时候该用它'), 'test-skills')
     change(byClass('smp-textarea'), '# test-skills\n\n一句话说明。')
     click(byText('创建'))
     // 写入现在走 HTTP（`/skills`），不再排进 settings 队列 —— 队列只是回退通道。
