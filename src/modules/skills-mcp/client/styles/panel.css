@@ -35,23 +35,11 @@
 .smp-cardActions .smp-actionsRow{margin:0;gap:4px}
 .smp-cardActions .smp-button{box-sizing:border-box;height:28px;padding:0 10px;font-size:12px;line-height:18px;border-radius:var(--dsw-radius-sm)}
 .smp-cardDescription{color:var(--dsw-alias-label-secondary);font-size:12px;line-height:18px;white-space:pre-wrap;overflow-wrap:anywhere}
-/* ── 连接器行（MCP 段）──────────────────────────────────────────────────────
-   几何直接照官方「插件 → 连接器 → 自定义服务器」那一行：48px 圆角图标、名称 + 摘要
-   两行、右侧操作，行与行之间一条发丝线；不再是描边卡片。列表容器因此把卡片间距归零，
-   否则会得到「无边框卡片 + 14px 间隔」这种既不是卡片也不是列表的东西。 */
-.smp-connectors{gap:0}
-.smp-connector{border:0;border-bottom:.5px solid var(--dsw-alias-border-l2);border-radius:0;background:none;padding:0}
-.smp-connector:last-child{border-bottom:0}
-.smp-connectorRow{display:flex;flex-wrap:wrap;align-items:center;gap:8px 14px;padding:8px;margin:0 -8px;min-width:0}
-.smp-connectorIcon{display:inline-flex;flex:none;align-items:center;justify-content:center;width:48px;height:48px;border:.5px solid var(--dsw-alias-border-l3);border-radius:var(--dsw-radius-lg);color:var(--dsw-alias-label-secondary)}
-.smp-connectorMain{flex:1 1 160px;gap:2px}
-.smp-connectorHead{gap:8px}
-.smp-connectorSummary{font-size:13px;line-height:18px;color:var(--dsw-alias-label-tertiary);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.smp-connectorDetails{padding:0 8px 12px}
-.smp-customHead{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
-.smp-customHead .smp-button{height:30px;padding:0 12px;font-size:12px}
-.smp-recommendTitle{font-size:14px;font-weight:500;line-height:20px;color:var(--dsw-alias-label-secondary);margin:0}
-.smp-recommendHint{font-size:12px;line-height:18px;color:var(--dsw-alias-label-tertiary)}
+/* MCP 卡片与技能卡片同一套外观（`.smp-card` 的描边/圆角/内边距 + `.smp-cards` 的
+   14px 间距）；这里只补两件技能卡片没有的东西：48px 图标框与单行摘要。 */
+.smp-cardIcon{display:inline-flex;flex:none;align-items:center;justify-content:center;width:48px;height:48px;border:.5px solid var(--dsw-alias-border-l3);border-radius:var(--dsw-radius-lg);color:var(--dsw-alias-label-secondary)}
+.smp-summaryLine{font-size:13px;line-height:18px;color:var(--dsw-alias-label-tertiary);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.smp-cardRow{display:flex;align-items:center;gap:14px;min-width:0}
 
 /* 分段切换器按内容宽度靠左：settings.css 给 `.smp-page>*` 的 100% 会把它拉满整行，
    选择器权重更高的一条在这里收回宽度，否则两颗分段会各占半屏。 */

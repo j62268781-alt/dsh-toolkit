@@ -43,11 +43,11 @@ export function profileCardView({
     ? `${row.transport || "streamable-http"} · ${row.target}`
     : `${String(row.entryId).replace(/^include:/, "")}${row.phase ? ` · ${row.phase}` : ""}`
   return (
-    <li className="smp-card smp-connector" key={`profile:${row.entryId}`}>
-      <div className="smp-connectorRow" key="row" onClick={onRowClick}>
-      <span className="smp-connectorIcon" key="icon" aria-hidden="true">{connectorGlyph()}</span>
-      <div className="smp-cardMain smp-connectorMain" key="main">
-      <div className="smp-cardHead smp-connectorHead" key="head">
+    <li className="smp-card" key={`profile:${row.entryId}`}>
+      <div className="smp-cardRow" key="row" onClick={onRowClick}>
+      <span className="smp-cardIcon" key="icon" aria-hidden="true">{connectorGlyph()}</span>
+      <div className="smp-cardMain" key="main">
+      <div className="smp-cardHead" key="head">
         <span className="smp-cardIdentity" key="name">{row.serverName || row.entryId}</span>
         {/* MCP 服务器现在是官方的全局平面，没有「项目级」这回事，所以不再挂作用域
             标签：一个恒为「全局」的标签只是噪音。 */}
@@ -58,7 +58,7 @@ export function profileCardView({
           {row.enabled === false ? null : statusDot(row.serverName, tier, rowStatusScope)}
         </span>
       </div>
-      <div className="smp-cardDescription smp-connectorSummary" key="desc">{summary}</div>
+      <div className="smp-cardDescription smp-summaryLine" key="desc">{summary}</div>
       </div>
       {/*
         操作区是**右列**，与「标题 + 描述」这一整列垂直居中对齐。
@@ -81,7 +81,7 @@ export function profileCardView({
       ) : null}
     </div>
       {rowOpen ? (
-        <div className="smp-cardDetails smp-connectorDetails" key="details">
+        <div className="smp-cardDetails" key="details">
           <div className="smp-details" key="grid">{detailNodes(rowDetailPairs(row, lazyInfo))}</div>
           {toolListNode(toolsForServer(serverTools, row.serverName, serverToolsError), `tools-${row.entryId}`, {
             ...filterFor(row.serverName),

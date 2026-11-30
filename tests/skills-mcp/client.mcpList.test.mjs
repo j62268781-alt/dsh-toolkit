@@ -59,9 +59,9 @@ test('MCP：全局与项目级在同一个列表里，不再分两个区块', { 
   const panel = await boot()
   try {
     const t = shortTexts(panel)
-    // 「自定义服务器」分组始终在；「推荐连接器」需要插件管理 Remote（这个 harness 没有，
-    // 所以它按设计整组不渲染）。旧的「全局 / 项目级」分区不再存在。
-    assert.ok(t.includes('自定义服务器'), `应有「自定义服务器」分组：${JSON.stringify(t.slice(0, 20))}`)
+    // 分组标题已移除（搜索框与添加按钮同一行，和技能段一致）；
+    // 「推荐连接器」需要插件管理 Remote，这个 harness 没有，按设计整组不渲染。
+    assert.ok(!t.includes('自定义服务器'), '不该再有分组标题')
     assert.ok(!t.includes('推荐连接器'), '没有插件管理 Remote 时不该渲染推荐连接器组')
     assert.ok(!t.includes('全局 MCP'), '不该再有「全局 MCP」这个分区')
     assert.ok(!t.includes('项目级 MCP'), '不该再有「项目级 MCP」这个分区')

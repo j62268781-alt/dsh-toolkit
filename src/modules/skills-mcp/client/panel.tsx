@@ -580,7 +580,16 @@ export function createPanel(React, primitives) {
       SegmentedControl: primitives?.SegmentedControl,
     })
 
-    const mcpAddButton = () => officialMode ? null : (
+    const mcpAddButton = () => officialMode ? (
+      <button
+        className="smp-button" data-variant="primary" key="add"
+        disabled={typeof openConnectors !== 'function'}
+        title={typeof openConnectors === 'function' ? '打开「插件 → 连接器」添加 MCP 服务器' : '当前宿主没有提供插件导航'}
+        onClick={() => { if (typeof openConnectors === 'function') openConnectors() }}
+      >
+        添加 MCP 服务器
+      </button>
+    ) : (
       <button
         className="smp-button" data-variant="primary" key="add" disabled={busy}
         onClick={() => {
@@ -1167,7 +1176,7 @@ export function createPanel(React, primitives) {
       [...pendingByScope.keys()],
     )
     const mcpList = (
-      <ul className="smp-cards smp-connectors" key="cards">
+      <ul className="smp-cards" key="cards">
         {mcpGroups.map((group) => [
           ...group.items.map((row) => profileCard(row, (row.scope ?? 'global') === 'global' ? 'global' : 'project')),
           ...(pendingByScope.get(group.scope) ?? []).map(optimisticCard),
@@ -1188,19 +1197,6 @@ export function createPanel(React, primitives) {
     const addingServer = editing?.kind === "mcp" && editing.id === undefined
     const addServerForm = addingServer ? serverForm({ tier: editing.tier }) : null
     const mcpSections = [
-      <div className="smp-customHead" key="customHead">
-        <h3 className="smp-recommendTitle">自定义服务器</h3>
-        {officialMode ? (
-          <button
-            className="smp-button" data-variant="primary" key="addMcp"
-            disabled={typeof openConnectors !== 'function'}
-            title={typeof openConnectors === 'function' ? '打开「插件 → 连接器」添加 MCP 服务器' : '当前宿主没有提供插件导航'}
-            onClick={() => { if (typeof openConnectors === 'function') openConnectors() }}
-          >
-            添加 MCP 服务器
-          </button>
-        ) : null}
-      </div>,
       officialMode ? null : <ul className="smp-cards" key="import">{importCard(importScope)}</ul>,
       primitives?.Modal === undefined && addingServer ? (
         <ul className="smp-cards" key="formWrap">{addServerForm}</ul>
