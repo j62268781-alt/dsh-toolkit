@@ -26,7 +26,7 @@ async function setup({ tab = 'Skills', timers = [] } = {}) {
     },
   })
   if (tab === 'Skills') {
-    panel.click(panel.find(node => String(node.props?.className ?? '').includes('smp-tab') && textOf(node).startsWith('Skills')))
+    panel.click(panel.find(node => String(node.props?.className ?? '').includes('smp-tab') && textOf(node).startsWith('技能')))
   }
   const action = (index, label) => { panel.openMenu(index); panel.click(panel.byText(label)) }
   const closeModal = () => {

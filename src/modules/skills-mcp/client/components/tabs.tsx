@@ -9,12 +9,11 @@
  * Labels carry the entry counts（`MCP（5）`）；切换页签会清掉行内编辑器与展开行，
  * 那个 reset 在调用方的 onSelect 里。
  */
-import { tabLabel } from './filters.js'
 
 /** Tab ids in render order, with their display titles. */
 export const TAB_ITEMS = [
-  { id: 'mcp', title: 'MCP' },
-  { id: 'skills', title: 'Skills' },
+  { id: 'mcp', title: '连接器' },
+  { id: 'skills', title: '技能' },
 ]
 
 /** DOM id of one tab button (stable, so a panel can label itself from it). */
@@ -31,10 +30,8 @@ export function tabButtonId(id) {
  * @param SegmentedControl - the host primitive, or `undefined` when unavailable.
  */
 export function tabStrip({ active, counts = {}, onSelect, SegmentedControl }) {
-  const options = TAB_ITEMS.map((item) => ({
-    value: item.id,
-    label: tabLabel(item.title, counts[item.id] ?? 0),
-  }))
+  // 分段器上不写计数：面板里已有一行「共 N 台 / 共 N 个」，两处数字会各说各话。
+  const options = TAB_ITEMS.map((item) => ({ value: item.id, label: item.title }))
   if (typeof SegmentedControl === 'function') {
     return (
       <SegmentedControl
@@ -61,7 +58,7 @@ export function tabStrip({ active, counts = {}, onSelect, SegmentedControl }) {
           data-active={active === item.id}
           onClick={() => onSelect(item.id)}
         >
-          {tabLabel(item.title, counts[item.id] ?? 0)}
+          {item.title}
         </button>
       ))}
     </div>

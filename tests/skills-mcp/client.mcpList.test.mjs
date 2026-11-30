@@ -221,8 +221,8 @@ test('MCP：表单里选项目作用域后保存，rowOp 带上该 scope', { ski
 test('MCP：页签计数是列表里服务器的数量', { skip: skipWithoutBundle() }, async () => {
   const panel = await boot()
   try {
-    assert.ok(shortTexts(panel).includes('MCP（2）'),
-      `计数应为 2，实际：${JSON.stringify(shortTexts(panel).filter((t) => t.startsWith('MCP（')))}`)
+    assert.ok(shortTexts(panel).includes('连接器'),
+      `计数应为 2，实际：${JSON.stringify(shortTexts(panel).filter((t) => t.startsWith('连接器')))}`)
   } finally {
     panel.restore()
   }

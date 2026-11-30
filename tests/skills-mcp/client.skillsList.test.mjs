@@ -39,7 +39,7 @@ const doc = (over = {}) => emptyDoc({
 /** Boot and switch to the Skills tab. */
 async function bootSkills(over) {
   const panel = await bootPanel(doc(over))
-  const tab = panel.find((node) => String(node.props?.className ?? '').includes('smp-tab') && textOf(node).startsWith('Skills'))
+  const tab = panel.find((node) => String(node.props?.className ?? '').includes('smp-tab') && textOf(node).startsWith('技能'))
   assert.ok(tab !== null, '找不到 Skills 页签')
   panel.click(tab)
   return panel

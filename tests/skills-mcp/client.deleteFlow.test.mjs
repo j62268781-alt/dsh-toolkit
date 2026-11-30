@@ -16,7 +16,7 @@ test('客户端删除流程：删除中不出现按钮边框，回执到达后�
 
   try {
     // 1) Create a skill the way the panel does, so the optimistic card exists.
-    click(find((node) => String(node.props.className ?? '').includes('smp-tab') && textOf(node).startsWith('Skills')))
+    click(find((node) => String(node.props.className ?? '').includes('smp-tab') && textOf(node).startsWith('技能')))
     click(byClass('smp-button', '添加技能'))
     change(panel.byPlaceholder('例如 my-skill'), 'test-skills')
     change(panel.byPlaceholder('一句话说明何时使用它'), 'test-skills')
@@ -84,7 +84,7 @@ test('技能写入：路由返回 404 时报错，不回退设置队列', { skip
   })
   const { doc, byClass, byText, click, change, restore } = panel
   try {
-    click(panel.find((node) => String(node.props.className ?? '').includes('smp-tab') && textOf(node).startsWith('Skills')))
+    click(panel.find((node) => String(node.props.className ?? '').includes('smp-tab') && textOf(node).startsWith('技能')))
     click(byClass('smp-button', '添加技能'))
     change(panel.byPlaceholder('例如 my-skill'), 'fallback-skill')
     change(byClass('smp-textarea'), '# fallback-skill\n')

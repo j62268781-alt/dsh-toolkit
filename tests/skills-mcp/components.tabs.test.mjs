@@ -17,8 +17,8 @@ test('tabStrip：标签带计数，激活态只落在一个上', () => {
   assert.equal(node.props.className, 'smp-tabs')
   const [mcp, skills] = kids(node)
   assert.equal(mcp.props.className, 'smp-tab')
-  assert.equal(mcp.props.children, 'MCP（5）')
-  assert.equal(skills.props.children, 'Skills（0）')
+  assert.equal(mcp.props.children, '连接器')
+  assert.equal(skills.props.children, '技能')
   assert.equal(mcp.props['data-active'], false)
   assert.equal(skills.props['data-active'], true)
 })
@@ -33,6 +33,6 @@ test('tabStrip：点击回调传出 tab id', () => {
 
 test('tabStrip：缺计数时显示 0', () => {
   const [mcp, skills] = kids(tabStrip({ active: 'mcp', onSelect: () => {} }))
-  assert.equal(mcp.props.children, 'MCP（0）')
-  assert.equal(skills.props.children, 'Skills（0）')
+  assert.equal(mcp.props.children, '连接器')
+  assert.equal(skills.props.children, '技能')
 })

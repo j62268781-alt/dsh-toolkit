@@ -618,13 +618,13 @@ export function createPanel(React, primitives) {
       </button>
     )
 
-    const filterRowView = filterRow({
+    // MCP 段交回官方后既没有搜索也没有行内动作（添加按钮在分组标题右侧），
+    // 这一行整体不渲染 —— 否则会在说明与分组标题之间留下一条空行，间距比技能段更松。
+    const filterRowView = officialMode && tab === 'mcp' ? null : filterRow({
       query,
       onQuery: setQuery,
       placeholder: tab === 'mcp' ? '搜索名称' : '搜索技能名称',
       actions: tab === 'mcp' ? mcpAddButton() : skillsAddButton(),
-      // MCP 段交回官方后不再需要过滤框：服务器在官方页管理，这里只展示与跳转。
-      search: !(officialMode && tab === 'mcp'),
     })
 
     function needsAuthNote(serverName, tier, scope) {
