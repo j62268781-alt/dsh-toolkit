@@ -582,10 +582,15 @@ export function createPanel(React, primitives) {
 
     const mcpAddButton = () => officialMode ? (
       <button
-        className="smp-button" data-variant="primary" key="add"
-        disabled={typeof openConnectors !== 'function'}
-        title={typeof openConnectors === 'function' ? '打开「插件 → 连接器」添加 MCP 服务器' : '当前宿主没有提供插件导航'}
-        onClick={() => { if (typeof openConnectors === 'function') openConnectors() }}
+        className="smp-button" data-variant="primary" key="add" disabled={busy}
+        onClick={() => {
+          if (serverFormPendingRef.current) return
+          setServerFormError("")
+          setEditing({ kind: "mcp", tier: "global", id: undefined })
+          // 与官方「添加自定义 MCP 服务器」同一组字段：名称、传输、地址或命令（+参数）、认证。
+          setDraft({ transport: "streamable-http", command: HINTS.command, ...CONNECTION_DRAFT_DEFAULTS })
+          setScopeDraft({ value: defaultWorkspace(), custom: false })
+        }}
       >
         添加 MCP 服务器
       </button>
@@ -841,6 +846,7 @@ export function createPanel(React, primitives) {
       return serverFormView({
         tier, editing, draft, setDraft, scopeDraft, setScopeDraft, projectChoices,
         error: serverFormError, busy, switchControl, compact, primitives,
+        simple: tier?.simple === true,
         pending: serverFormPending,
         onCancel: () => {
           if (serverFormPendingRef.current) return
@@ -1195,7 +1201,8 @@ export function createPanel(React, primitives) {
       : `共 ${mcpRows.length} 台 · 增删改都会写回 cordis.patch.yml（自动备份）`
 
     const addingServer = editing?.kind === "mcp" && editing.id === undefined
-    const addServerForm = addingServer ? serverForm({ tier: editing.tier }) : null
+    // 官方托管模式下只给核心字段（名称/传输/地址或命令/参数/认证），其余用官方页管理。
+    const addServerForm = addingServer ? serverForm({ tier: editing.tier, simple: officialMode }) : null
     const mcpSections = [
       officialMode ? null : <ul className="smp-cards" key="import">{importCard(importScope)}</ul>,
       primitives?.Modal === undefined && addingServer ? (

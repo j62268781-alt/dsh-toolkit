@@ -53,7 +53,7 @@ export const YAML_JS_TAG = { tag: 'tag:yaml.org,2002:js', resolve: (value) => va
 import { MCP_MODULE, insertRow, locateRow, removeRow, rowConfigValue, rowOwnedByPlugin, rowScopeOf, setRowConfigField, setRowDisabled } from './rows.js';
 import { dshHome, parseEnv, splitArgs } from '../runtime/env.js';
 import { connectionFields } from '../mcp/connection.js';
-import { LEGACY_MODULE, OFFICIAL_MODULE, migrationPlan } from '../mcp/official.js';
+import { LEGACY_MODULE, OFFICIAL_MODULE, migrationPlan, officialConfigFromLegacy, officialRowId } from '../mcp/official.js';
 import { NAME, LEGACY_NAME } from '../identity.js';
 import { scopeRoot } from '../skills/reconcile.js';
 import { renderSkillMarkdown } from '../skills/write.js';
@@ -473,7 +473,26 @@ export async function applyRowOp(ctx, op) {
              * 关键副作用：懒行的 Loader 必须 `disabled: true`。否则启动时 Loader 会照常实例化它，
              * 进程起来了、「按需启动」就只是个说法。真正的挂载交给本插件（见 `mcp/lazy.ts`）。
              */
-            const rowId = op.entryId !== '' ? op.entryId : `mcp-${op.serverName}`;
+            /**
+             * 官方 manager 在场时新增的就是**官方行**：写 `mcp-manager/server` 行、配置走白名单
+             * 投影，这样官方页与设置页看到的是同一份数据，也由官方负责挂载。
+             * 没有官方栈的老宿主保持旧行为（写 `mcp-client` 行）。
+             */
+            const managerPresent = (() => {
+                try {
+                    const manager = ctx.get?.('mcpManager') ?? ctx.mcpManager;
+                    // 真要能管服务器才算在场：只判断「不是 undefined」会把测试里的万能 ctx.get 也算进来。
+                    return typeof manager?.restart === 'function' || typeof manager?.list === 'function';
+                }
+                catch {
+                    return false;
+                }
+            })();
+            const written = managerPresent ? officialConfigFromLegacy(config) : { ok: true, config };
+            if (!written.ok)
+                throw new Error(`无法写入官方 MCP 行：${written.reason}`);
+            const rowConfig = written.config;
+            const rowId = op.entryId !== '' ? op.entryId : (managerPresent ? officialRowId(String(rowConfig.serverName ?? '')) : `mcp-${op.serverName}`);
             const existing = locateRow(document, rowId);
             const lazy = op.lazy ?? (existing === null || rowConfigValue(document, rowId, 'lazy') === true);
             if (lazy)
@@ -498,7 +517,7 @@ export async function applyRowOp(ctx, op) {
             if (existing !== null) {
                 // Replace the config wholesale so a retry converges on exactly the requested state,
                 // rather than merging into whatever the first attempt left behind.
-                existing.item.set('config', config);
+                existing.item.set('config', rowConfig);
                 // Keep the row's own enablement in step with the scope rule below; `locateRow`
                 // returns the node, and `disabled` lives beside `config`, not inside it.
                 // A lazy row is owned by this plugin too, so the Loader must skip it as well.
@@ -513,7 +532,9 @@ export async function applyRowOp(ctx, op) {
                 // the agent whose cwd the scope covers, and an enabled row would connect the same
                 // server a second time. `disabled` skips instantiation while leaving the config
                 // readable in `loader.entries()` — which is where the mount path finds it.
-                changed = insertRow(document, rowId, config, { disabled: projectScoped || lazy });
+                changed = insertRow(document, rowId, rowConfig, managerPresent
+                    ? { module: OFFICIAL_MODULE, disabled: op.enabled === false }
+                    : { disabled: projectScoped || lazy });
             }
         }
         else if (op.op === 'toggle') {

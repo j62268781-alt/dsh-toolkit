@@ -12,7 +12,7 @@ const PREFIX = 'smp-server'
 export function serverFormView({
   tier, editing, draft, setDraft, scopeDraft, setScopeDraft, projectChoices,
   error, busy, switchControl, onSave, onCancel,
-  compact = false, pending = false, primitives = undefined,
+  compact = false, pending = false, primitives = undefined, simple = false,
 }) {
   if (!editing || editing.kind !== "mcp" || editing.tier !== tier.tier) return null
   const profileEntry = typeof editing.profile === "string" && editing.profile !== "" ? editing.profile : null
@@ -86,7 +86,8 @@ export function serverFormView({
             server's scope is simply a property of that server, so the choice belongs
             where the server is created — and the same workspace list is reused.
           */}
-          {field("作用域（哪个工作区可用）", (
+          {/* 官方托管模式没有项目级：作用域一栏不出现。 */}
+          {simple ? null : field("作用域（哪个工作区可用）", (
             <div className="smp-scopePick" key="scope">
               <select
                 className="smp-select"
@@ -120,7 +121,7 @@ export function serverFormView({
               {compact ? <span className="smp-fieldError" id={fieldErrorId(PREFIX, "scope")} hidden /> : null}
             </div>
           ), compact)}
-          {!compact && <>
+          {!compact && !simple && <>
           {draft.lazy === true ? field("工具清单", (
             <div className="smp-switchRow" key="manualToolCache">
               <span className="smp-switchRowText">
@@ -197,7 +198,7 @@ export function serverFormView({
                 />
               ))
             : null}
-          {compact ? (
+          {compact || simple ? (
             <details className="smp-addServerExtras" key={stdio ? "stdio-extras" : "http-extras"}>
               <summary>{stdio ? "环境变量" : "认证请求头"}</summary>
               {secretField(stdio ? "env" : "headers")}

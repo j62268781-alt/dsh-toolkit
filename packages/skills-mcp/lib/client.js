@@ -1687,7 +1687,8 @@ window.__ModuleLoader__.load({
       onCancel,
       compact = false,
       pending = false,
-      primitives = void 0
+      primitives = void 0,
+      simple = false
     }) {
       if (!editing || editing.kind !== "mcp" || editing.tier !== tier.tier) return null;
       const profileEntry = typeof editing.profile === "string" && editing.profile !== "" ? editing.profile : null;
@@ -1756,7 +1757,7 @@ window.__ModuleLoader__.load({
         },
         /* @__PURE__ */ __dshReact.createElement("option", { value: "streamable-http", key: "h" }, "streamable-http"),
         /* @__PURE__ */ __dshReact.createElement("option", { value: "stdio", key: "s" }, "stdio")
-      )), field("作用域（哪个工作区可用）", /* @__PURE__ */ __dshReact.createElement("div", { className: "smp-scopePick", key: "scope" }, /* @__PURE__ */ __dshReact.createElement(
+      )), simple ? null : field("作用域（哪个工作区可用）", /* @__PURE__ */ __dshReact.createElement("div", { className: "smp-scopePick", key: "scope" }, /* @__PURE__ */ __dshReact.createElement(
         "select",
         {
           className: "smp-select",
@@ -1792,7 +1793,7 @@ window.__ModuleLoader__.load({
             setScopeDraft({ ...scopeDraft, value: e.target.value });
           }
         }
-      ) : null, compact ? /* @__PURE__ */ __dshReact.createElement("span", { className: "smp-fieldError", id: fieldErrorId(PREFIX2, "scope"), hidden: true }) : null), compact), !compact && /* @__PURE__ */ __dshReact.createElement(__dshReact.Fragment, null, draft.lazy === true ? field("工具清单", /* @__PURE__ */ __dshReact.createElement("div", { className: "smp-switchRow", key: "manualToolCache" }, /* @__PURE__ */ __dshReact.createElement("span", { className: "smp-switchRowText" }, "手动更新工具清单", /* @__PURE__ */ __dshReact.createElement("span", { className: "smp-switchRowHint" }, "默认按服务器声明的有效期复用。开启后不按时间过期；需要更新时，选择「刷新工具清单」。")), /* @__PURE__ */ __dshReact.createElement("span", { className: "smp-switchSlot", key: "slot" }, switchControl(
+      ) : null, compact ? /* @__PURE__ */ __dshReact.createElement("span", { className: "smp-fieldError", id: fieldErrorId(PREFIX2, "scope"), hidden: true }) : null), compact), !compact && !simple && /* @__PURE__ */ __dshReact.createElement(__dshReact.Fragment, null, draft.lazy === true ? field("工具清单", /* @__PURE__ */ __dshReact.createElement("div", { className: "smp-switchRow", key: "manualToolCache" }, /* @__PURE__ */ __dshReact.createElement("span", { className: "smp-switchRowText" }, "手动更新工具清单", /* @__PURE__ */ __dshReact.createElement("span", { className: "smp-switchRowHint" }, "默认按服务器声明的有效期复用。开启后不按时间过期；需要更新时，选择「刷新工具清单」。")), /* @__PURE__ */ __dshReact.createElement("span", { className: "smp-switchSlot", key: "slot" }, switchControl(
         draft.manualToolCache === true,
         (next) => setDraft({ ...draft, manualToolCache: next }),
         "手动更新工具清单"
@@ -1840,7 +1841,7 @@ window.__ModuleLoader__.load({
           value: draft.args ?? "",
           onChange: (e) => setDraft({ ...draft, args: e.target.value })
         }
-      )) : null, compact ? /* @__PURE__ */ __dshReact.createElement("details", { className: "smp-addServerExtras", key: stdio ? "stdio-extras" : "http-extras" }, /* @__PURE__ */ __dshReact.createElement("summary", null, stdio ? "环境变量" : "认证请求头"), secretField(stdio ? "env" : "headers")) : /* @__PURE__ */ __dshReact.createElement(__dshReact.Fragment, null, stdio ? field(
+      )) : null, compact || simple ? /* @__PURE__ */ __dshReact.createElement("details", { className: "smp-addServerExtras", key: stdio ? "stdio-extras" : "http-extras" }, /* @__PURE__ */ __dshReact.createElement("summary", null, stdio ? "环境变量" : "认证请求头"), secretField(stdio ? "env" : "headers")) : /* @__PURE__ */ __dshReact.createElement(__dshReact.Fragment, null, stdio ? field(
         "运行时",
         /**
          * 用哪个 npm 家族去跑 stdio 服务器。
@@ -2847,10 +2848,13 @@ window.__ModuleLoader__.load({
             className: "smp-button",
             "data-variant": "primary",
             key: "add",
-            disabled: typeof openConnectors !== "function",
-            title: typeof openConnectors === "function" ? "打开「插件 → 连接器」添加 MCP 服务器" : "当前宿主没有提供插件导航",
+            disabled: busy,
             onClick: () => {
-              if (typeof openConnectors === "function") openConnectors();
+              if (serverFormPendingRef.current) return;
+              setServerFormError("");
+              setEditing({ kind: "mcp", tier: "global", id: void 0 });
+              setDraft({ transport: "streamable-http", command: HINTS.command, ...CONNECTION_DRAFT_DEFAULTS });
+              setScopeDraft({ value: defaultWorkspace(), custom: false });
             }
           },
           "添加 MCP 服务器"
@@ -3138,6 +3142,7 @@ window.__ModuleLoader__.load({
             switchControl,
             compact,
             primitives,
+            simple: tier?.simple === true,
             pending: serverFormPending,
             onCancel: () => {
               if (serverFormPendingRef.current) return;
@@ -3497,7 +3502,7 @@ window.__ModuleLoader__.load({
         ]), mcpRows.length === 0 && pendingAdds2.length === 0 ? /* @__PURE__ */ __dshReact.createElement("li", { className: "smp-empty", key: "empty", style: { gridColumn: "1 / -1" } }, emptyMcpText("")) : null);
         const mcpSummary = officialMode ? `共 ${mcpRows.length} 台 · 由官方「插件 → 连接器」管理 · 开关与状态即时生效` : `共 ${mcpRows.length} 台 · 增删改都会写回 cordis.patch.yml（自动备份）`;
         const addingServer = editing?.kind === "mcp" && editing.id === void 0;
-        const addServerForm = addingServer ? serverForm({ tier: editing.tier }) : null;
+        const addServerForm = addingServer ? serverForm({ tier: editing.tier, simple: officialMode }) : null;
         const mcpSections = [
           officialMode ? null : /* @__PURE__ */ __dshReact.createElement("ul", { className: "smp-cards", key: "import" }, importCard(importScope)),
           primitives?.Modal === void 0 && addingServer ? /* @__PURE__ */ __dshReact.createElement("ul", { className: "smp-cards", key: "formWrap" }, addServerForm) : null,
