@@ -168,17 +168,20 @@ async function streamDownload(url: string, targetFilePath: string, report: Runti
     const file = await open(targetFilePath, 'w')
     let received = 0
     let last = -1
+    let reported = 0
     try {
       await pump(response.body, file, 0, clock, (delta) => {
         received += delta
         const percent = scale(received, total)
         // 只有整数百分比变化才上报：一次下载约 100 条，SSE 与渲染都扛得住。
-        if (percent !== last) { last = percent; report({ phase: 'download', percent, received, total }) }
+        if (percent !== last) { last = percent; reported = received; report({ phase: 'download', percent, received, total }) }
       })
     } finally {
       await file.close()
     }
     if (total && received !== total) throw new Error(`Electron download was truncated (${received} of ${total} bytes)`)
+    // 尾块常常凑不满 1%，百分比没变化就不会上报 —— 不收尾的话进度会停在少几个字节的位置。
+    if (received !== reported) report({ phase: 'download', percent: scale(received, total), received, total })
   } finally {
     clock.clear()
   }
@@ -226,6 +229,7 @@ async function rangedDownload(url: string, targetFilePath: string, plan: { total
   const jobs: Promise<void>[] = []
   let received = 0
   let last = -1
+  let reported = 0
   for (let index = 0; index < lanes; index += 1) {
     const from = Math.floor(total * index / lanes)
     const to = Math.floor(total * (index + 1) / lanes) - 1
@@ -233,7 +237,7 @@ async function rangedDownload(url: string, targetFilePath: string, plan: { total
     jobs.push(laneDownload({ url, file, from, to, idleMs, running, onBytes: (delta) => {
       received += delta
       const percent = scale(received, total)
-      if (percent !== last) { last = percent; report({ phase: 'download', percent, received, total }) }
+      if (percent !== last) { last = percent; reported = received; report({ phase: 'download', percent, received, total }) }
     } }).catch((error) => {
       for (const clock of running) clock.abort(error)
       throw error
@@ -249,6 +253,8 @@ async function rangedDownload(url: string, targetFilePath: string, plan: { total
     await file.close()
   }
   if (received !== total) throw new Error(`Electron download was truncated (${received} of ${total} bytes)`)
+  // 最后一段字节往往凑不满 1%：不补终态的话，最后一次上报会停在「88% · 少几百字节」上。
+  if (received !== reported) report({ phase: 'download', percent: scale(received, total), received, total })
 }
 
 /**

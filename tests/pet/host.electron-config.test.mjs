@@ -159,6 +159,24 @@ test('the runtime downloader streams the archive to disk and reports whole-perce
   await assert.rejects(progressDownloader(() => {}).download('https://example.test/electron-v43.3.0-win32-x64.zip', `${target}.short`), /truncated/)
 })
 
+test('a tail chunk that does not cross a percent boundary still reports the final byte count', async (t) => {
+  const directory = await mkdtemp(path.join(tmpdir(), 'dsh-toolkit-download-tail-'))
+  t.after(() => rm(directory, { recursive: true, force: true }))
+  const target = path.join(directory, 'electron.zip')
+  const original = globalThis.fetch
+  t.after(() => { globalThis.fetch = original })
+  // 500 + 499 已经把百分比顶到 88，最后 1 字节不再改变整数百分比 —— 只能靠收尾上报。
+  const sizes = [500, 499, 1]
+  globalThis.fetch = async () => {
+    const body = new ReadableStream({ start(controller) { for (const size of sizes) controller.enqueue(new Uint8Array(size)); controller.close() } })
+    return new Response(body, { headers: { 'content-length': '1000' } })
+  }
+  const reports = []
+  await progressDownloader((progress) => reports.push(progress)).download('https://example.test/electron-v43.3.0-win32-x64.zip', target)
+  assert.equal((await readFile(target)).byteLength, 1000)
+  assert.deepEqual([reports.at(-1).percent, reports.at(-1).received], [88, 1000])
+})
+
 test('a stalled runtime download fails instead of hanging forever', async (t) => {
   const directory = await mkdtemp(path.join(tmpdir(), 'dsh-toolkit-stall-test-'))
   t.after(() => rm(directory, { recursive: true, force: true }))
