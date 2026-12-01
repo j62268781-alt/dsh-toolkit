@@ -80,6 +80,18 @@ const PANEL_HTML = `<html><body>
   </div>
 </body></html>`
 
+test('settings nav uses the Codex default workspace width, not the drag minimum', async (t) => {
+  const { document, flush, onCleanup } = page(t, PANEL_HTML)
+  document.documentElement.setAttribute('data-sk-palette', 'codex')
+  const panel = document.querySelector('[data-shortcut-modal="settings"]')
+  const dispose = installSettingsNav()
+  onCleanup(dispose)
+  await flush()
+
+  assert.equal(panel.style.getPropertyValue('--sk-settings-nav-w'), '250px',
+    'left menu matches the default workspace column (250), not its 220 drag minimum')
+})
+
 test('settings nav block inserts above the native rows and filters them', async (t) => {
   const { document, flush, onCleanup } = page(t, PANEL_HTML)
   const panel = document.querySelector('[data-shortcut-modal="settings"]')

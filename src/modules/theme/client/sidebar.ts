@@ -6,20 +6,19 @@ const RAIL_WIDTH = 52;
 // 默认仍是 250（与宿主原生列宽一致）；下限放到 220，让用户能把会话区再拉宽一点。
 // 再窄文件树就只剩图标了，所以 220 是下限，不是 0。
 const WORKSPACE_DEFAULT = 250;
-/**
- * 工作区列的下限宽度，按外壳分两档：Codex 外壳是 220（`WORKSPACE_MIN`），
- * 宿主原生外壳自己规定 264–420（`NATIVE_WORKSPACE_MIN`）。
- *
- * 导出是因为设置页的左栏要跟它对齐：两处各写一个数字，改一边就会错位，
- * 而这正是「设置页左栏比工作区窄一截」的成因。
- */
 export const WORKSPACE_MIN = 220;
 export const NATIVE_WORKSPACE_MIN = 264;
-/** The workspace column's minimum for the shell in effect right now. */
-export function workspaceMinWidth() {
+/**
+ * 设置页左栏要跟工作区列的**默认**宽度对齐：Codex 外壳默认 250（`WORKSPACE_DEFAULT`，
+ * 用户可以拖到 220），宿主原生外壳默认就是它的下限 264（`NATIVE_WORKSPACE_MIN`）。
+ *
+ * 不能拿 220 这个拖动下限来当设置页宽度 —— 那会让左栏比默认工作区窄一截，
+ * 而 Codex 的设置页本来就是默认列宽。
+ */
+export function workspaceDefaultWidth() {
   const codex = document.documentElement.getAttribute("data-sk-palette") === "codex"
     && (window.innerWidth || 0) >= SHELL_MIN_WIDTH;
-  return codex ? WORKSPACE_MIN : NATIVE_WORKSPACE_MIN;
+  return codex ? WORKSPACE_DEFAULT : NATIVE_WORKSPACE_MIN;
 }
 const WORKSPACE_MAX = 450;
 const RAIL_W = `${RAIL_WIDTH}px`;

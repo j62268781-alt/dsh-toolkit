@@ -2,7 +2,7 @@
 import { createSettingsMotion } from './settings-motion.js';
 import { installSettingsActions } from './settings-actions.js';
 import { SHELL_MIN_WIDTH } from './platform.js';
-import { workspaceMinWidth } from './sidebar.js';
+import { workspaceDefaultWidth } from './sidebar.js';
 
 const PANEL = '[data-shortcut-modal="settings"]';
 const NAV_LIST = '[class*="_navList"]';
@@ -354,10 +354,11 @@ export function installSettingsNav(ctx: any = {}) {
       motion.enter(panel);
     }
     normalizeSectionWidth(next);
-    // 左栏宽度跟工作区列的下限对齐（见 sidebar.ts 的 workspaceMinWidth）。
+    // 左栏宽度跟工作区列的**默认**宽度对齐（Codex 250 / native 264，见 sidebar.ts 的
+    // workspaceDefaultWidth）。不能取下限：220 只是拖动下限，设置页会比默认工作区窄一截。
     // 写成 CSS 变量而不是直接改 width：两种外壳的断点/方向键布局都读同一处值，
     // 快照克隆（退出动画）也会把这个 inline 变量一起带过去。
-    const navWidth = `${workspaceMinWidth()}px`;
+    const navWidth = `${workspaceDefaultWidth()}px`;
     const panelStyle = (next as HTMLElement).style;
     if (panelStyle.getPropertyValue("--sk-settings-nav-w") !== navWidth) {
       panelStyle.setProperty("--sk-settings-nav-w", navWidth);
