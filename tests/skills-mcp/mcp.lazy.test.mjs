@@ -14,6 +14,7 @@ import {
   createLazyRuntime, createToolCache, fingerprintOf, cacheFile,
 } from '../../src/modules/skills-mcp/host/mcp/lazy.ts'
 import { applyRowOp, setPatchIO } from '../../src/modules/skills-mcp/host/patch/apply.ts'
+import { createLazyFailureStore } from '../../src/modules/skills-mcp/host/mcp/lazyFailures.ts'
 import { rowLazyOf, rowOwnedByPlugin } from '../../src/modules/skills-mcp/host/patch/rows.ts'
 import { serverFromRow, projectServersFor, lazyProjectServersFor } from '../../src/modules/skills-mcp/host/mcp/serverRows.ts'
 import { parseDocument } from 'yaml'
@@ -630,4 +631,96 @@ test('行投影：懒行不再算 Loader 托管，项目级急切挂载也不会
   })]
   assert.deepEqual(projectServersFor(servers, '/work/a').map((entry) => entry.serverName), ['gamma'])
   assert.deepEqual(lazyProjectServersFor(servers, '/work/a').map((entry) => entry.serverName), ['alpha'])
+})
+test('预热失败落盘，并在冷却期内让下次启动跳过自动预热', async () => {
+  const file = join(home, 'lazy-failures-skip.json')
+  const failures = createLazyFailureStore({ file, now: () => capturedAt })
+  await failures.load()
+  const target = server()
+  const key = cacheKey(target)
+  const fingerprint = fingerprintOf(target)
+  const cache = createToolCache({ file: join(home, 'lazy-failures-cache.json') })
+  await cache.load()
+  const registry = createRegistry()
+  const failing = createMount(registry, registry.tools, { fail: true })
+  const first = createLazyRuntime({
+    ctx: { tools: registry.tools }, cache, createToolDefinition, mount: failing.mount, catalogIdentity,
+    readCatalog: async () => { throw new Error('connect refused') },
+    failures: {
+      get: (k, f) => failures.get(k, f),
+      set: (k, f, e) => failures.set(k, f, e),
+      clear: (k) => failures.clear(k),
+    },
+    now: () => capturedAt,
+  })
+  first.attach(null, [target])
+  await settle()
+
+  // 短连接读清单和真连接都失败：没有清单可用，失败原因必须落盘。
+  assert.equal(failures.get(key, fingerprint)?.error, 'mount failed')
+  first.dispose()
+
+  // 下次启动、配置未变、磁盘也没有清单：先不自动预热，把上次原因显示出来。
+  const secondRegistry = createRegistry()
+  const second = createMount(secondRegistry, secondRegistry.tools)
+  let reads = 0
+  const restarted = createLazyRuntime({
+    ctx: { tools: secondRegistry.tools }, cache, createToolDefinition, mount: second.mount, catalogIdentity,
+    readCatalog: async () => { reads++; return rawCatalog('search') },
+    failures: {
+      get: (k, f) => failures.get(k, f),
+      set: (k, f, e) => failures.set(k, f, e),
+      clear: (k) => failures.clear(k),
+    },
+    now: () => capturedAt,
+  })
+  restarted.attach(null, [target])
+  await settle()
+  assert.equal(second.mounts.length, 0, '冷却期内启动不重连')
+  assert.equal(reads, 0, '冷却期内启动也不读短连接清单')
+  assert.equal(restarted.snapshot().alpha.error, 'mount failed')
+  assert.equal(restarted.snapshot().alpha.state, 'idle')
+
+  // 面板刷新（或第一次真实发现）仍然会立刻重试，成功后就该清掉失败记录。
+  await restarted.refresh('alpha')
+  assert.equal(reads, 1, '显式刷新会立刻重试预热')
+  assert.equal(restarted.snapshot().alpha.cachedTools, 1)
+  assert.equal(failures.get(key, fingerprint), null, '成功后清掉失败记录')
+  restarted.dispose()
+})
+
+test('失败记录超过冷却期后，启动仍会重试并清掉旧记录', async () => {
+  const file = join(home, 'lazy-failures-expired.json')
+  const target = server()
+  const key = cacheKey(target)
+  const fingerprint = fingerprintOf(target)
+  const failures = createLazyFailureStore({ file, now: () => capturedAt - 11 * 60_000 })
+  await failures.load()
+  failures.set(key, fingerprint, 'old failure')
+  await failures.flush()
+
+  const registry = createRegistry()
+  const { mount, mounts } = createMount(registry, registry.tools)
+  const cache = createToolCache({ file: join(home, 'lazy-failures-expired-cache.json') })
+  await cache.load()
+  let reads = 0
+  const runtime = createLazyRuntime({
+    ctx: { tools: registry.tools }, cache,
+    createToolDefinition, mount, catalogIdentity,
+    readCatalog: async () => { reads++; return rawCatalog('search') },
+    failures: {
+      get: (k, f) => failures.get(k, f),
+      set: (k, f, e) => failures.set(k, f, e),
+      clear: (k) => failures.clear(k),
+    },
+    now: () => capturedAt,
+  })
+  runtime.attach(null, [target])
+  await settle()
+
+  assert.equal(reads, 1, '超过冷却期，启动时正常预热')
+  assert.equal(mounts.length, 0, '清单读到了就不用起进程')
+  assert.equal(runtime.snapshot().alpha.error, '')
+  assert.equal(failures.get(key, fingerprint), null)
+  runtime.dispose()
 })

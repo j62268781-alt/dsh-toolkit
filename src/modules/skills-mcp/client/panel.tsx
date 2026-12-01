@@ -446,7 +446,10 @@ export function createPanel(React, primitives) {
       const item = statusFor(serverName, tier, scope) ?? (serverToolsError?.reason ? {
         status: 'unknown', detail: serverToolsError.reason === 'loading' ? '正在读取连接状态' : serverToolsError.detail,
       } : null)
-      const spec = STATUS_DOTS[item?.status]
+      // 懒行没连接本来就不算故障；但如果有上次预热失败的原因，用告警色点出来，
+      // 否则「按需启动」会把一台其实连不上的服务器说成正常待机。
+      const failedIdle = item?.status === 'lazy-idle' && String(item.detail ?? '') !== ''
+      const spec = failedIdle ? { dot: 'warn', text: '按需启动 · 上次失败' } : STATUS_DOTS[item?.status]
       if (spec === undefined) return null
       const tools = item.status === 'connected' && item.toolCount > 0 ? `${item.toolCount} 个工具` : ''
       const left = item.status === 'retrying' && item.remainingSeconds > 0 ? `约 ${item.remainingSeconds}s` : ''

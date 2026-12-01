@@ -42,6 +42,7 @@ import { registerReconnectRoute } from './mcp/reconnect.js';
 import { officialConfigFromLegacy, officialRowsSupported } from './mcp/official.js';
 import { createServerObserver } from './mcp/observe.js';
 import { createLazyRowStore, lazyRowId, rowFromServer } from './mcp/lazyRows.js';
+import { createLazyFailureStore } from './mcp/lazyFailures.js';
 import { createLazySupervisor } from './mcp/supervisor.js';
 import { installShadow, isMcpName, judge, liveToolNames } from './mcp/filter.js';
 setMountClient(mcpClient);
@@ -192,6 +193,15 @@ export function apply(ctx, config) {
     const toolCache = createToolCache({ warn: (message) => ctx.logger.warn('dsh-toolkit-skills-mcp: %s', message) });
     let cacheLoaded = false;
     const cacheReady = toolCache.load().then(() => { cacheLoaded = true; }, () => { cacheLoaded = true; });
+    // 旧懒加载的预热失败记录：启动时先读完，面板才能显示上次原因，也才能在冷却期内跳过重连。
+    const lazyFailures = createLazyFailureStore({
+        warn: (message) => ctx.logger.warn('dsh-toolkit-skills-mcp: %s', message),
+    });
+    let failuresLoaded = false;
+    const failuresReady = lazyFailures.load().then(() => { failuresLoaded = true; }, (error) => {
+        failuresLoaded = true;
+        ctx.logger.warn('dsh-toolkit-skills-mcp: 读取懒加载失败记录失败：%s', String(error?.message ?? error));
+    });
     const idleMinutes = Number(config?.lazyIdleMinutes ?? 10);
     const catalogReader = createCatalogReader({
         get hostUrl() { return import.meta.resolve('@deepseek-ai/dsh-mcp-client'); },
@@ -202,6 +212,11 @@ export function apply(ctx, config) {
         // `mcp` 工具名归统一入口（下面的 createUnifiedEntry），懒加载只保留代理。
         singleEntryDisabled: true,
         cache: toolCache,
+        failures: {
+            get: (key, fingerprint) => lazyFailures.get(key, fingerprint),
+            set: (key, fingerprint, error) => lazyFailures.set(key, fingerprint, error),
+            clear: (key) => lazyFailures.clear(key),
+        },
         namespace: () => patchFileOf(ctx),
         // stdio 没有 OAuth 可言：子进程环境是 scrubbedParentEnv（剥掉凭据形状的名字）再叠
         // config.env，而后者已经进了缓存指纹 —— 所以这里返回 null 表示「不需要凭据」，
@@ -286,7 +301,7 @@ export function apply(ctx, config) {
             entry.mounted.delete(key);
         }
         // 懒行不进上面的急切挂载：它们只登记代理，第一次调用才连。
-        if (cacheLoaded)
+        if (cacheLoaded && failuresLoaded)
             lazy.attach(agent, lazyProjectServersFor(committedServers, entry.cwd));
     };
     /**
@@ -1142,7 +1157,7 @@ export function apply(ctx, config) {
         }
         // 懒行只说「谁挂载」，不参与上面那套「服务器集合变了就重挂」的逻辑：代理的注册与
         // 撤销由 attach 自己按服务器对账，重复调用是幂等的。
-        if (cacheLoaded) {
+        if (cacheLoaded && failuresLoaded) {
             // 只对**旧行**跑懒挂载：官方 on-demand 服务器由 manager 自己挂载，若这里也登记代理，
             // 第一次调用会把第二个客户端挂上去（同名注册 + 双连接）。`legacy` 由 serverRows 给出。
             lazy.attach(null, committedServers.filter((server) => (server.legacy === true && server.lazy === true && String(server.scope) === GLOBAL_SCOPE && server.enabled !== false)));
@@ -1233,16 +1248,22 @@ export function apply(ctx, config) {
         });
     }
     ctx.effect(() => {
+        let stopped = false;
         tick();
-        // 缓存读完之后再对账一次：第一轮 tick 时 `cacheLoaded` 还是 false，懒服务器被跳过了。
-        void Promise.all([cacheReady, lazyRowsReady]).then(() => {
+        // 缓存、store 与失败记录都读完再对账：懒行的 attach 要等失败记录，否则第一轮就会
+        // 把上次已失败的服务器重新预热一遍；急切行不受影响，第一轮 tick 照常观察。
+        void Promise.all([cacheReady, lazyRowsReady, failuresReady]).then(() => {
+            if (stopped)
+                return;
             try {
                 tick({ force: true });
             }
             catch { /* 下一次 tick 会再试 */ }
         });
-        const timer = setInterval(tick, 2000);
+        const timer = setInterval(() => { if (!stopped)
+            tick(); }, 2000);
         return () => {
+            stopped = true;
             clearInterval(timer);
             for (const entry of agents.values()) {
                 for (const mounted of entry.mounted.values())

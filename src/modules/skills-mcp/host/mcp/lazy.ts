@@ -102,6 +102,14 @@ interface LazyState {
 /** 全局 scope 的键（agent 对象本身作为其它 scope 的键）。 */
 const ROOT = Symbol('root')
 
+/**
+ * 同一份配置上次预热失败后，启动时先不重试的冷却期。
+ *
+ * 只影响「启动时自动预热」：第一次 search / describe / call 或面板刷新都会立刻重试。
+ * 这样连续重启不会反复把已知失败的服务器连一遍，又不会把一次网络抖动永久钉死。
+ */
+const SKIP_WARM_MS = 10 * 60_000
+
 // Mirrors the installed host's deterministic DeepSeek public-name contract.
 function publicToolName(serverName: string, rawName: string) {
   const joined = `mcp__${serverName}__${rawName}`
@@ -128,6 +136,11 @@ export function createLazyRuntime(deps: any) {
   const info = typeof deps.info === 'function' ? deps.info : () => {}
   const cache = deps.cache
   const mount = deps.mount
+  /**
+   * 预热失败记录：`get` 只在配置指纹相同时返回上次结论，`set` / `clear` 负责落盘。
+   * 全部可选 —— 不注入时行为与以前完全一致（失败只留在内存）。
+   */
+  const failures = deps.failures
   /**
    * 造工具定义的工厂：**注入**而不是 import。
    *
@@ -430,6 +443,9 @@ export function createLazyRuntime(deps: any) {
     state.error = ''
     const current = () => state.alive && state.epoch === epoch
     const manual = state.server.manualToolCache === true
+    // 这次 warm 针对的配置；结算时若配置已变，旧结论不能写进新键。
+    const key = state.key
+    const fingerprint = state.fingerprint
     let identity: 'anonymous' | null = null
     let protocol: McpCatalog | null = null
     const run = Promise.resolve().then(async () => {
@@ -482,6 +498,15 @@ export function createLazyRuntime(deps: any) {
     const settle = () => {
       if (state.pending === run) state.pending = null
       if (state.abort === abort) state.abort = null
+      if (state.key !== key) return
+      // 有清单就说明这台服务器可用（短连接失败但真连接抄到了清单也算）；没有清单才把
+      // 失败原因落盘，供下次启动的面板显示并跳过自动预热。
+      if (state.catalog !== null) {
+        failures?.clear?.(key)
+        return
+      }
+      const failure = state.error || state.warmError
+      if (failure !== '') failures?.set?.(key, fingerprint, failure)
     }
     void run.then(settle, (error: unknown) => {
       settle()
@@ -517,6 +542,7 @@ export function createLazyRuntime(deps: any) {
     state.protocolCatalog = false
     state.attempted = false
     state.warmError = ''
+    failures?.clear?.(state.key)
     void cache.drop(state.key)
   }
 
@@ -653,6 +679,15 @@ export function createLazyRuntime(deps: any) {
         state.server = server
         state.fingerprint = fingerprint
         state.key = key
+        // 上次启动预热失败、且磁盘上没有可用的清单：先把原因显示出来，并跳过这轮自动
+        // 预热。首次调用或面板刷新仍会立刻重试，所以不是永久放弃。
+        const stored = failures?.get?.(key, fingerprint) ?? null
+        const peek = typeof cache.peek === 'function' ? cache.peek(key) : null
+        if (stored !== null && !state.attempted && state.catalog === null && peek === null
+          && now() - stored.at < SKIP_WARM_MS) {
+          state.error = stored.error
+          state.attempted = true
+        }
         if (server.singleMcpEntry === true && !single(server) && !warnedEntry) {
           warn('single MCP entry is unavailable on this Host; using ordinary lazy tools')
           warnedEntry = true
@@ -664,6 +699,7 @@ export function createLazyRuntime(deps: any) {
       }
       for (const [serverName, state] of [...map.entries()]) {
         if (wanted.has(serverName)) continue
+        failures?.clear?.(state.key)
         state.alive = false
         teardown(state)
         disposeProxies(state)
