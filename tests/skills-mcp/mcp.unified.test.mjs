@@ -131,6 +131,30 @@ test('call：定义已在注册表时不再触发 loader', async () => {
   assert.equal(calls.dispatched.length, 1)
 })
 
+test('call：store 行先 ensureConnected，成功或失败都释放', async () => {
+  let ensured = 0
+  let released = 0
+  const definitions = new Map([['mcp__docs__get_page', { name: 'mcp__docs__get_page' }]])
+  const { entry } = build({
+    definition: (name) => definitions.get(name),
+    ensureConnected: async () => { ensured += 1; return () => { released += 1 } },
+    dispatch: async () => { throw new Error('boom') },
+  })
+  await assert.rejects(() => entry.call({ server: 'docs', tool: 'get_page' }, exec()), /boom/)
+  assert.equal(ensured, 1)
+  assert.equal(released, 1, '派发失败也要释放，否则服务器永远不会空闲回收')
+})
+
+test('call：search/describe 不触发连接', async () => {
+  let ensured = 0
+  const { entry } = build({
+    ensureConnected: async () => { ensured += 1; return () => {} },
+  })
+  await entry.search({ query: 'search' }, exec())
+  await entry.describe({ server: 'docs', tool: 'get_page' }, exec())
+  assert.equal(ensured, 0)
+})
+
 test('call：服务器不提供这个工具时报错，不派发', async () => {
   const { entry, calls } = build()
   await assert.rejects(() => entry.call({ server: 'docs', tool: 'nope' }, exec()), /not available/)

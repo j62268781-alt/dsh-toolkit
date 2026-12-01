@@ -20,7 +20,7 @@ export declare function createServerObserver(ctx: any, { agents: readAgents, ser
         registerRoutes: ({ invalidateServerCaches, reconnectServer, credentialsChanged }: any) => void;
     };
     recordMount: (serverName: any, fiber: any) => void;
-    computeServerStatus: ({ rows, entries, toolCounts }: any) => {
+    computeServerStatus: ({ rows, entries, toolCounts, lazyStates }: any) => {
         serverName: any;
         tier: any;
         scope: any;

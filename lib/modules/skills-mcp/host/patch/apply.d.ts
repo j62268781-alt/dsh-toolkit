@@ -107,6 +107,20 @@ export declare function migratePanelConfig(ctx: any): Promise<any>;
  */
 export declare function migrateRowsToOfficial(ctx: any): Promise<any>;
 /**
+ * 一次性迁移：官方 on-demand 行 / 旧 `lazy: true` 行 → 插件自己的懒行 store。
+ *
+ * 官方 manager 会在启动时挂载 `config.servers` 里的每一行，`toolLoading: on-demand` 只影响
+ * 工具注册，不影响连接 —— 也就是说，留在 patch 里的「懒行」每次启动都会真连一次。要保住
+ * 「第一次调用才连接」，行就必须离开 patch，由 supervisor 按需 register。
+ *
+ * 先写 store 再删行：写 store 失败时行原样保留（下次还能再来一次），最坏情况是 store 与
+ * patch 短暂重复，`configuredServers` 会按名字去重、supervisor 也能借用 manager 已注册的
+ * 实例，不会出现双连接。
+ *
+ * @returns `{ moved, skipped }`；`moved === 0` 表示没有可迁移的懒行。
+ */
+export declare function migrateLazyRowsToStore(ctx: any, store: any): Promise<any>;
+/**
  * 一次性反向迁移：官方 `dsh-mcp-manager/server` 行 → 旧 `dsh-mcp-client` 行。
  *
  * 用在「宿主没有每服务器一行那个模块」的时候：那些行的 `name` 导入不进来，服务器一台都
@@ -119,6 +133,21 @@ export declare function migrateRowsToOfficial(ctx: any): Promise<any>;
  * @returns `{ converted, skipped }`；`converted === 0` 表示无需迁移。
  */
 export declare function migrateRowsToLegacy(ctx: any): Promise<any>;
+/**
+ * 面板 add 表单 → 行 config（连接参数、连接策略、scope）。
+ *
+ * 官方 manager 的懒 store 和 patch 行走的是同一份表单，所以构造逻辑必须共用：
+ * 两套实现早晚会在某个字段上漂移（比如忘了 `connectionFields`），而症状是「面板保存了
+ * 但连接参数没生效」，最难查。
+ *
+ * @returns `{ config, projectScoped }`；`projectScoped` 供调用方决定写入哪一档。
+ */
+export declare function rowConfigFromOp(op: any): {
+    config: any;
+    projectScoped: boolean;
+};
+/** 官方表单的认证选项 → 行配置：token 折成请求头，oauth 折成 credentialKey。 */
+export declare function applyRowAuth(target: any, op: any): any;
 export declare function applyRowOp(ctx: any, op: any): Promise<any>;
 /**
  * Turn this plugin's legacy `config.servers` entries into `mcp-client` rows.

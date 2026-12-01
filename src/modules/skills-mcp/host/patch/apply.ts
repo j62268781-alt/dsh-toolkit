@@ -58,6 +58,7 @@ import { MCP_MODULE, insertRow, locateRow, removeRow, rowConfigValue, rowOwnedBy
 import { dshHome, parseEnv, splitArgs } from '../runtime/env.js'
 import { connectionFields } from '../mcp/connection.js'
 import { LEGACY_MODULE, OFFICIAL_MODULE, legacyConfigFromOfficial, migrationPlan, officialConfigFromLegacy, officialRowId, officialRowsSupported } from '../mcp/official.js'
+import { rowFromServer } from '../mcp/lazyRows.js'
 import { NAME, LEGACY_NAME } from '../identity.js'
 import { scopeRoot } from '../skills/reconcile.js'
 import { renderSkillMarkdown } from '../skills/write.js'
@@ -404,6 +405,100 @@ export async function migrateRowsToOfficial(ctx: any) {
 }
 
 /**
+ * 一次性迁移：官方 on-demand 行 / 旧 `lazy: true` 行 → 插件自己的懒行 store。
+ *
+ * 官方 manager 会在启动时挂载 `config.servers` 里的每一行，`toolLoading: on-demand` 只影响
+ * 工具注册，不影响连接 —— 也就是说，留在 patch 里的「懒行」每次启动都会真连一次。要保住
+ * 「第一次调用才连接」，行就必须离开 patch，由 supervisor 按需 register。
+ *
+ * 先写 store 再删行：写 store 失败时行原样保留（下次还能再来一次），最坏情况是 store 与
+ * patch 短暂重复，`configuredServers` 会按名字去重、supervisor 也能借用 manager 已注册的
+ * 实例，不会出现双连接。
+ *
+ * @returns `{ moved, skipped }`；`moved === 0` 表示没有可迁移的懒行。
+ */
+export async function migrateLazyRowsToStore(ctx: any, store: any) {
+  const profile = ctx.get?.('profileContext') ?? ctx.profileContext
+  if (typeof profile?.dir !== 'string' || profile.dir === '') return { moved: 0, skipped: [] as any[] }
+  const path = join(profile.dir, 'cordis.patch.yml')
+  return withPatchQueue(resolve(profile.dir, 'package.json'), async () => {
+    const before = await readFile(path, 'utf8')
+    const document = parseDocument(before, { customTags: [YAML_JS_TAG] })
+    if (document.errors[0] !== undefined) throw document.errors[0]
+    if (!isSeq(document.contents)) throw new Error('profile patch must be a YAML sequence')
+
+    const found: any[] = []
+    const walk = (row: any) => {
+      if (!isMap(row)) return
+      if (row.get('group') !== undefined) return
+      const id = row.get('id')
+      if (typeof id !== 'string' || id === '') return
+      const name = row.get('name')
+      const config = row.get('config')
+      const parsed = isMap(config) ? config.toJSON() : {}
+      if (name === OFFICIAL_MODULE && parsed?.toolLoading === 'on-demand') {
+        found.push({ node: row, id, config: parsed, official: true })
+      } else if (name === LEGACY_MODULE && parsed?.lazy === true) {
+        found.push({ node: row, id, config: parsed, official: false })
+      }
+    }
+    for (const item of document.contents.items) {
+      if (!isMap(item)) continue
+      const insert = item.get('insert')
+      if (isSeq(insert)) for (const row of insert.items) walk(row)
+      else walk(item)
+    }
+    if (found.length === 0) return { moved: 0, skipped: [] as any[] }
+
+    const skipped: any[] = []
+    const moved: any[] = []
+    for (const row of found) {
+      let config = row.config
+      if (row.official) {
+        const legacy = legacyConfigFromOfficial(row.config)
+        if (!legacy.ok) {
+          skipped.push({ id: row.id, reason: legacy.reason })
+          continue
+        }
+        config = legacy.config
+      }
+      // 官方行的开关在 entry 的 `disabled` 上；旧懒行的 `disabled: true` 只是「Loader 别挂」，
+      // 用户的启停意图在 `config.enabled`。两者不能混用。
+      const enabled = row.official
+        ? row.node.get('disabled') !== true && config.enabled !== false
+        : config.enabled !== false
+      const record = rowFromServer({ ...config, enabled })
+      if (record === null) {
+        skipped.push({ id: row.id, reason: '配置不完整或 serverName 不合法' })
+        continue
+      }
+      // 这两个开关不在 official 白名单里，但面板一直能设置；迁移时从原始行补回来。
+      if (config.manualToolCache === true) record.manualToolCache = true
+      if (config.singleMcpEntry === true) record.singleMcpEntry = true
+      try {
+        await store.upsert(record)
+      } catch (error: any) {
+        skipped.push({ id: row.id, reason: String(error?.message ?? error) })
+        continue
+      }
+      moved.push(row)
+    }
+    if (moved.length === 0) return { moved: 0, skipped }
+
+    for (const row of moved) removeRow(document, row.id)
+    const after = document.toString()
+    parseDocument(after, { customTags: [YAML_JS_TAG] })   // gate: never write invalid YAML
+    await backupPatch(before)
+    await io.writeFileAtomic(path, after, {})
+    ctx.logger?.info?.('dsh-toolkit-skills-mcp: 已把 %d 条懒 MCP 行移入插件 store，patch 里不再保留', moved.length)
+    for (const skip of skipped) {
+      ctx.logger?.warn?.('dsh-toolkit-skills-mcp: 懒 MCP 行 %s 未迁移（已保留）：%s', skip.id, skip.reason)
+    }
+    return { moved: moved.length, skipped }
+  })
+}
+
+/**
  * 一次性反向迁移：官方 `dsh-mcp-manager/server` 行 → 旧 `dsh-mcp-client` 行。
  *
  * 用在「宿主没有每服务器一行那个模块」的时候：那些行的 `name` 导入不进来，服务器一台都
@@ -480,6 +575,61 @@ export async function migrateRowsToLegacy(ctx: any) {
   })
 }
 
+/**
+ * 面板 add 表单 → 行 config（连接参数、连接策略、scope）。
+ *
+ * 官方 manager 的懒 store 和 patch 行走的是同一份表单，所以构造逻辑必须共用：
+ * 两套实现早晚会在某个字段上漂移（比如忘了 `connectionFields`），而症状是「面板保存了
+ * 但连接参数没生效」，最难查。
+ *
+ * @returns `{ config, projectScoped }`；`projectScoped` 供调用方决定写入哪一档。
+ */
+export function rowConfigFromOp(op: any) {
+  const transport = op.transport === '' || op.transport === undefined ? 'streamable-http' : op.transport
+  const config: any = { serverName: op.serverName, transport }
+  if (transport === 'stdio') {
+    config.command = op.command === '' ? 'npx' : op.command
+    config.args = splitArgs(op.args)
+    config.env = userEnvOnly(parseEnv(op.env))
+    // `system` 是默认值，不写键 —— 省得每一行都带一句「用系统的」，而那是绝大多数
+    // 情况。只有显式选 `auto`（跟随 Harness 的 pnpx）才落盘。
+    if (op.runtime === 'auto') config.runtime = 'auto'
+  } else {
+    config.url = op.url
+    const headers = parseEnv(op.headers)
+    if (Object.keys(headers).length > 0) config.headers = headers
+  }
+  // Connection policy (failOnStartupError + reconnect.*). Validated before
+  // anything is written: an out-of-range number would make the row fail to
+  // load, and keys left unset keep the client's own defaults.
+  Object.assign(config, connectionFields(op))
+  // `scope` is a row's tier, and it lives *in* the row's config — the client's schema
+  // does not list it, but it does not strip unknown keys either (verified against the
+  // shipped schema: `Config({…, scope}).scope` survives), and this plugin reads the raw
+  // `options.config`. `global` is the default, so it is not written: a row without the
+  // key reads as global, which keeps every pre-existing row valid unchanged.
+  const projectScoped = typeof op.scope === 'string' && op.scope !== '' && op.scope !== 'global'
+  if (projectScoped) config.scope = op.scope
+  return { config, projectScoped }
+}
+
+/** 官方表单的认证选项 → 行配置：token 折成请求头，oauth 折成 credentialKey。 */
+export function applyRowAuth(target: any, op: any) {
+  const auth = String(op.auth ?? 'none')
+  if (auth === 'token' && String(op.token ?? '') !== '') {
+    const headers = { ...(target.headers ?? {}) }
+    headers.Authorization = `Bearer ${op.token}`
+    target.headers = headers
+  } else if (auth === 'oauth') {
+    const oauth: any = { credentialKey: `mcp-client/${target.serverName}` }
+    if (String(op.clientId ?? '') !== '') oauth.clientId = op.clientId
+    if (String(op.oauthScope ?? '') !== '') oauth.scope = op.oauthScope
+    target.oauth = oauth
+  }
+  if (String(op.cwd ?? '') !== '') target.cwd = op.cwd
+  return target
+}
+
 export async function applyRowOp(ctx: any, op: any) {
   const profile = ctx.get?.('profileContext') ?? ctx.profileContext
   const dir = profile?.dir
@@ -491,31 +641,7 @@ export async function applyRowOp(ctx: any, op: any) {
     if (document.errors[0] !== undefined) throw document.errors[0]
     let changed = false
     if (op.op === 'add') {
-      const transport = op.transport === '' ? 'streamable-http' : op.transport
-      const config: any = { serverName: op.serverName, transport }
-      if (transport === 'stdio') {
-        config.command = op.command === '' ? 'npx' : op.command
-        config.args = splitArgs(op.args)
-        config.env = userEnvOnly(parseEnv(op.env))
-        // `system` 是默认值，不写键 —— 省得每一行都带一句「用系统的」，而那是绝大多数
-        // 情况。只有显式选 `auto`（跟随 Harness 的 pnpx）才落盘。
-        if (op.runtime === 'auto') config.runtime = 'auto'
-      } else {
-        config.url = op.url
-        const headers = parseEnv(op.headers)
-        if (Object.keys(headers).length > 0) config.headers = headers
-      }
-      // Connection policy (failOnStartupError + reconnect.*). Validated before
-      // anything is written: an out-of-range number would make the row fail to
-      // load, and keys left unset keep the client's own defaults.
-      Object.assign(config, connectionFields(op))
-      // `scope` is a row's tier, and it lives *in* the row's config — the client's schema
-      // does not list it, but it does not strip unknown keys either (verified against the
-      // shipped schema: `Config({…, scope}).scope` survives), and this plugin reads the raw
-      // `options.config`. `global` is the default, so it is not written: a row without the
-      // key reads as global, which keeps every pre-existing row valid unchanged.
-      const projectScoped = typeof op.scope === 'string' && op.scope !== '' && op.scope !== 'global'
-      if (projectScoped) config.scope = op.scope
+      const { config, projectScoped } = rowConfigFromOp(op)
       /**
        * 懒加载标记。写在行 config 里（和 `scope` 同一个位置），因为这是「这台服务器怎么被挂载」
        * 的描述，不是连接参数 —— 客户端 schema 同样不列它，但也不拒绝它。
@@ -528,22 +654,6 @@ export async function applyRowOp(ctx: any, op: any) {
        * 投影，这样官方页与设置页看到的是同一份数据，也由官方负责挂载。
        * 没有官方栈的老宿主保持旧行为（写 `mcp-client` 行）。
        */
-      /** 官方表单的认证选项 → 行配置：token 折成请求头，oauth 折成 credentialKey。 */
-      const applyAuth = (target: any) => {
-        const auth = String(op.auth ?? 'none')
-        if (auth === 'token' && String(op.token ?? '') !== '') {
-          const headers = { ...(target.headers ?? {}) }
-          headers.Authorization = `Bearer ${op.token}`
-          target.headers = headers
-        } else if (auth === 'oauth') {
-          const oauth: any = { credentialKey: `mcp-client/${target.serverName}` }
-          if (String(op.clientId ?? '') !== '') oauth.clientId = op.clientId
-          if (String(op.oauthScope ?? '') !== '') oauth.scope = op.oauthScope
-          target.oauth = oauth
-        }
-        if (String(op.cwd ?? '') !== '') target.cwd = op.cwd
-        return target
-      }
       const managerPresent = (() => {
         try {
           const manager: any = ctx.get?.('mcpManager') ?? ctx.mcpManager
@@ -559,7 +669,7 @@ export async function applyRowOp(ctx: any, op: any) {
          */
         return officialRowsSupported()
       })()
-      const written = managerPresent ? officialConfigFromLegacy(applyAuth(config)) : { ok: true, config }
+      const written = managerPresent ? officialConfigFromLegacy(applyRowAuth(config, op)) : { ok: true, config }
       if (!written.ok) throw new Error(`无法写入官方 MCP 行：${written.reason}`)
       const rowConfig = written.config
       const rowId = op.entryId !== '' ? op.entryId : (managerPresent ? officialRowId(String(rowConfig.serverName ?? '')) : `mcp-${op.serverName}`)

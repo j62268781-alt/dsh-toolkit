@@ -145,11 +145,41 @@ export function configuredEntries(ctx: any) {
   return { loaderFound: entries !== null, entries }
 }
 
+/**
+ * 官方 manager 宿主上的全局懒行来源。
+ *
+ * 懒行不写 patch（否则 manager 启动就会挂载它），但面板和统一入口仍要把它们当成
+ * 「已配置的服务器」。这里只放一个读取函数，由宿主在 store 读完后注入；其他宿主
+ * 保持 null，行为与以前完全一致。
+ */
+let lazyServersOf: (() => any[]) | null = null
+
+export function setLazyServerSource(source: (() => any[]) | null) {
+  lazyServersOf = typeof source === 'function' ? source : null
+}
+
+function storeServers() {
+  if (lazyServersOf === null) return []
+  try {
+    const rows = lazyServersOf()
+    return Array.isArray(rows) ? rows : []
+  } catch {
+    return []
+  }
+}
+
+/** patch 行优先：迁移过渡期同名行还在 Loader 里时，不能出现两张卡片。 */
+function mergeServers(base: any[], extra: any[]) {
+  if (extra.length === 0) return base
+  const seen = new Set(base.map((server) => String(server?.serverName ?? '')))
+  return [...base, ...extra.filter((server) => !seen.has(String(server?.serverName ?? '')))]
+}
+
 /** The mount path's view (real server fields) — same source as the panel list. */
 export function configuredServers(ctx: any) {
   const { entries } = configuredEntries(ctx)
-  if (entries === null) return []
-  return serverRows(entries)
+  const base = entries === null ? [] : serverRows(entries)
+  return mergeServers(base, storeServers())
 }
 
 /**
@@ -166,9 +196,9 @@ export function configuredServers(ctx: any) {
  */
 export function configuredMcpRows(ctx: any) {
   const { loaderFound, entries } = configuredEntries(ctx)
-  if (entries === null) return { loaderFound: false, rows: [] }
   try {
-    const rows = serverRows(entries).map((server) => ({
+    // 官方宿主上 store 里的懒行也要出现在面板里；patch 行优先，避免迁移过渡期重名。
+    const rows = mergeServers(entries === null ? [] : serverRows(entries), storeServers()).map((server) => ({
       entryId: server.entryId,
       serverName: server.serverName,
       scope: server.scope,

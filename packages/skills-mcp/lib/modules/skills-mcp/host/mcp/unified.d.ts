@@ -10,6 +10,7 @@ export declare function publicToolName(serverName: string, rawName: string): str
  * @param deps.readCatalog - 真正读一次清单：`(server, { signal }) => Promise<CatalogSnapshot>`。
  * @param deps.identity - 缓存作用域身份；OAuth / 模板行必须返回 `null`（不落盘）。
  * @param deps.admit - 按服务器的工具过滤（面板的白/黑名单），默认全放行。
+ * @param deps.ensureConnected - 执行前确保服务器已连接（官方懒监管层用）；返回 release 函数。
  * @param deps.ensureLoaded - 需要时通过官方 loader 加载一个工具。
  * @param deps.definition - 从注册表取真实定义：`(publicName, agent) => definition | undefined`。
  * @param deps.dispatch - 经宿主管线执行定义。

@@ -22,34 +22,9 @@ export declare function configuredEntries(ctx: any): {
     loaderFound: boolean;
     entries: any[];
 };
+export declare function setLazyServerSource(source: (() => any[]) | null): void;
 /** The mount path's view (real server fields) — same source as the panel list. */
-export declare function configuredServers(ctx: any): {
-    entryId: string;
-    id: string;
-    serverName: any;
-    scope: any;
-    transport: any;
-    url: any;
-    command: any;
-    args: any;
-    env: any;
-    headers: any;
-    target: any;
-    failOnStartupError: boolean;
-    reconnect: any;
-    toolCallTimeoutMs: any;
-    allowInsecureTokenEndpoint: boolean;
-    lazy: boolean;
-    manualToolCache: boolean;
-    singleMcpEntry: boolean;
-    enabled: boolean;
-    legacy: boolean;
-    runtime: string;
-    cwd: any;
-    oauth: any;
-    phase: string;
-    loaderManaged: boolean;
-}[];
+export declare function configuredServers(ctx: any): any[];
 /**
  * The panel's view of every configured server, in the form its forms need.
  *

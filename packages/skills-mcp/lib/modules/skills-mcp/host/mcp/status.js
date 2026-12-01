@@ -164,11 +164,18 @@ export function deriveStatus(input) {
         return SERVER_STATUS.disabled;
     if (observed !== true)
         return SERVER_STATUS.unknown;
-    // 懒加载只在「没连上」时说话：已经连上就照常报「已连接」，其余情况一律是「按需启动」。
-    // 放在鉴权/重试判定之前，是因为那两条都描述「一台本该连着的服务器没连上」，而懒服务器
-    // 本来就不该连着 —— 让它显示「已放弃重试」会把正常状态说成故障。
-    if (lazy === true)
-        return connected === true ? SERVER_STATUS.connected : SERVER_STATUS.lazyIdle;
+    // 懒加载只在「没连上」时说话：已经连上就照常报「已连接」，其余情况默认是「按需启动」。
+    // 但「按需启动」不等于「永远不坏」：监管层已经明确报 failed 时仍要显示失败，否则一台
+    // 连接坏掉的按需服务器会被说成正常的待命状态。开始连接（starting/loading）则显示连接中。
+    if (lazy === true) {
+        if (connected === true)
+            return SERVER_STATUS.connected;
+        if (phase === 'failed')
+            return SERVER_STATUS.failed;
+        if (phase === 'starting' || phase === 'loading' || phase === 'pending')
+            return SERVER_STATUS.pending;
+        return SERVER_STATUS.lazyIdle;
+    }
     if (connected === true)
         return SERVER_STATUS.connected;
     // 鉴权挑战排在「未连接」之后、失败判定之前。

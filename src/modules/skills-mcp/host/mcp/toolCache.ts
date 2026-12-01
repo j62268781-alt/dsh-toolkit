@@ -80,6 +80,15 @@ export function createToolCache({ file = cacheFile(), warn = (_message: string) 
       return identity === 'anonymous' && entry?.fingerprint === fingerprint
         && catalogFresh(entry, manual, now) ? entry : null
     },
+    /**
+     * 面板只关心「缓存里还剩多少工具、什么时候抓的」，不该用指纹/身份把一份缓存藏起来。
+     * 所以这里按 key 直接返回，新鲜度由调用方根据行的 manualToolCache 判断。
+     */
+    peek(key: string): CatalogSnapshot | null {
+      const entry = entries.get(key)
+      if (entry === undefined) return null
+      return { tools: entry.tools, capturedAt: entry.capturedAt, ttlMs: entry.ttlMs, cacheScope: entry.cacheScope }
+    },
     put(key: string, fingerprint: string, identity: 'anonymous' | null, entry: CatalogSnapshot, manual: boolean) {
       if (identity !== 'anonymous' || !catalogFresh(entry, manual, entry.capturedAt)) return this.drop(key)
       const value: DiskEntry = { ...entry, fingerprint, authorizationIdentity: identity }

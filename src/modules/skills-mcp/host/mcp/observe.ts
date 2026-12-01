@@ -210,7 +210,7 @@ export function createServerObserver(ctx: any, { agents: readAgents, servers: re
    * would report every project server as down. Hence: registry for global rows,
    * probe for everything.
    */
-  const computeServerStatus = ({ rows, entries, toolCounts }: any) => {
+  const computeServerStatus = ({ rows, entries, toolCounts, lazyStates }: any) => {
     const now = Date.now()
     // A project server is only mounted for an agent whose cwd falls in its scope, so
     // "not mounted" is the normal state when no such session is open — not a fault.
@@ -243,8 +243,12 @@ export function createServerObserver(ctx: any, { agents: readAgents, servers: re
         tier: 'global', scope: '', serverName: String(row.serverName ?? ''),
         enabled: row.enabled !== false, expected: true, source: row,
         // The Loader's own verdict, which is what makes "activation failed" a fact
-        // rather than an inference. See deriveStatus.
-        phase: String(row.phase ?? ''),
+        // rather than an inference. See deriveStatus. 监管层的状态优先：懒行不在
+        // Loader 里，行上的 phase 永远是空的，只有 supervisor 知道它为什么没连上。
+        phase: lazyStates?.[row.serverName]?.state === 'failed'
+          ? 'failed'
+          : lazyStates?.[row.serverName]?.state === 'starting' ? 'starting' : String(row.phase ?? ''),
+        lazyConnected: lazyStates?.[row.serverName]?.state === 'connected',
         // The auth probe needs the connection parameters, which only the row carries.
         probeTarget: { transport: row.transport, url: row.target, headers: row.headersText },
       })),
@@ -282,7 +286,7 @@ export function createServerObserver(ctx: any, { agents: readAgents, servers: re
        * 「已放弃重试」 with `toolCount: 0`, because the status path kept asking a source that is
        * *designed* not to contain project rows.
        */
-      const connected = toolCount > 0 ? true : probed.connected
+      const connected = target.lazyConnected === true || toolCount > 0 ? true : probed.connected
       // On-disk authorization state is refreshed for every http server, connected or not:
       // the card has to show 「已授权」 vs 「需要授权」 regardless of the connection state, and
       // a token silently expiring is exactly the case where the label must change first.
@@ -343,7 +347,7 @@ export function createServerObserver(ctx: any, { agents: readAgents, servers: re
           ? ''
           : status === SERVER_STATUS.needsAuth
             ? authDetailText(authChallenge.kind, authChallenge)
-            : String(cached?.detail ?? ''),
+            : String(cached?.detail ?? lazyStates?.[target.serverName]?.error ?? ''),
       })
     }
     return reported

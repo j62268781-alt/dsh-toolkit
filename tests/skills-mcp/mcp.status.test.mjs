@@ -210,3 +210,23 @@ test('deriveStatus：已有凭据时，缓存的 401 不再判为「需要授权
   // 缺省也是「没有凭据」——不能让漏传参数变成「永远不提示授权」
   assert.equal(deriveStatus(base), SERVER_STATUS.needsAuth)
 })
+
+test('deriveStatus：懒行失败仍要显示失败，「按需启动」不是免死金牌', () => {
+  // 监管层明确报 failed 时，界面必须说失败；这条以前被 lazy 分支提前截胡。
+  assert.equal(
+    deriveStatus({ lazy: true, enabled: true, observed: true, connected: false, phase: 'failed' }),
+    SERVER_STATUS.failed,
+  )
+  // 正在连接中：pending，而不是「按需启动」
+  assert.equal(
+    deriveStatus({ lazy: true, enabled: true, observed: true, connected: false, phase: 'starting' }),
+    SERVER_STATUS.pending,
+  )
+  // 尚未连接，phase 为空：这才是「按需启动」
+  assert.equal(
+    deriveStatus({ lazy: true, enabled: true, observed: true, connected: false, phase: '' }),
+    SERVER_STATUS.lazyIdle,
+  )
+  // 已经连上：照常报已连接
+  assert.equal(deriveStatus({ lazy: true, enabled: true, connected: true }), SERVER_STATUS.connected)
+})
