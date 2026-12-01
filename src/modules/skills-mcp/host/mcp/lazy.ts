@@ -35,8 +35,8 @@
  * ## 已知取舍
  *
  *   · 工具清单是快照：服务器新增/删除了工具，面板要等到下一次真正连接才看得到；
- *   · 预热带下来的清单按 `HARVEST_TTL_MS`（24h）复用；要立刻对齐服务器，用面板的
- *     「刷新工具清单」；
+ *   · 预热带下来的清单没有协议 TTL，但视为一直有效（直到下一次连接刷新）；要立刻对齐
+ *     服务器，用面板的「刷新工具清单」；
  *   · 首次调用要多等一次握手（默认最多 30s，超时给明确错误并退回代理状态）；
  *   · 代理通过 `createMcpToolDefinition` 之外的包装转发**真实定义**的 `execute` / `output` /
  *     `projectContent`，所以图片、结构化结果这些由真实定义负责的行为不会退化。
@@ -50,9 +50,6 @@ import type { McpCatalog } from './catalog.js'
 import { SINGLE_ENTRY, singleEntryDefinition } from './singleEntry.js'
 
 export { createToolCache, cacheFile } from './toolCache.js'
-
-/** 兜底预热带下来的清单能复用多久。实时清单没有协议有效期，只当「发现提示」用。 */
-const HARVEST_TTL_MS = 24 * 60 * 60 * 1000
 
 /**
  * 一台服务器的连接配置指纹。
@@ -399,13 +396,18 @@ export function createLazyRuntime(deps: any) {
    * 空闲十分钟后才回收」，Windows 上还叠着 uvx → uv → python 三层。抄清单只要一次握手，
    * 抄完必须把子进程收回来，否则这层就白叫懒加载。
    */
-  const harvest = async (state: LazyState, identity: 'anonymous' | null, manual: boolean) => {
+  const harvest = async (state: LazyState, identity: 'anonymous' | null, manual: boolean, protocol: McpCatalog | null = null) => {
     await connect(state)
     if (!state.alive || state.status !== 'connected') return
     const tools = liveTools(state)
-    const snapshot: CatalogSnapshot = { tools, capturedAt: now(), ttlMs: HARVEST_TTL_MS, cacheScope: null }
+    // 真连接抄下来的工具定义没有自己的协议元数据；同一次 warm 里若已经读到过清单（哪怕随后
+    // 失败），沿用那次的 TTL / cacheScope，绝不编一个 24h 的假有效期。都没有时写 null ——
+    // 按协议「未声明 TTL」，语义是一直有效到下一次连接刷新。
+    const snapshot: CatalogSnapshot = {
+      tools, capturedAt: now(), ttlMs: protocol?.ttlMs ?? null, cacheScope: protocol?.cacheScope ?? null,
+    }
     state.catalog = snapshot
-    // 实时清单没有协议有效期，但让它跨重启复用才叫「按需启动」：指纹已经钉住
+    // 预热带下来的清单大概率没有协议有效期，但让它跨重启复用才叫「按需启动」：指纹已经钉住
     // command/args/env/headers，配置一变就换键。
     if (tools.length > 0) void cache.put(state.key, state.fingerprint, identity, snapshot, manual)
     // 有调用正在进行时不能拆连接：让它留着，交给 sweep 按空闲回收。
@@ -429,6 +431,7 @@ export function createLazyRuntime(deps: any) {
     const current = () => state.alive && state.epoch === epoch
     const manual = state.server.manualToolCache === true
     let identity: 'anonymous' | null = null
+    let protocol: McpCatalog | null = null
     const run = Promise.resolve().then(async () => {
       state.warmError = ''
       try {
@@ -439,6 +442,7 @@ export function createLazyRuntime(deps: any) {
         if (hit !== null) state.catalog = hit
         else if (typeof deps.readCatalog === 'function') {
           const raw: McpCatalog = await deps.readCatalog(state.server, state.agent, auth, abort.signal)
+          protocol = raw
           if (!current()) return
           const next = {
             capturedAt: raw.capturedAt, ttlMs: raw.ttlMs, cacheScope: raw.cacheScope,
@@ -472,7 +476,7 @@ export function createLazyRuntime(deps: any) {
       state.protocolCatalog = false
       state.catalog = null
       void cache.drop(state.key)
-      await harvest(state, identity, manual)
+      await harvest(state, identity, manual, protocol)
     })
     state.pending = run
     const settle = () => {

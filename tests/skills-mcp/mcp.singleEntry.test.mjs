@@ -125,22 +125,20 @@ test('单入口在首次搜索前不读清单，新鲜缓存复用且 TTL 到期
   assert.deepEqual([...f.definitions.keys()], ['mcp'])
 })
 
-test('无 TTL 的清单默认不复用，手动缓存模式才保留', async (t) => {
+test('无 TTL 的清单一直复用，手动模式在 TTL 到期后也不重读', async (t) => {
   const f = await fixture(t)
-  f.runtime.attach(null, [row('alpha'), { ...row('manual'), manualToolCache: true }])
+  const manualLookup = { server: 'manual', tool: publicName('manual', 'lookup'), description: 'Find a record' }
+  f.runtime.attach(null, [row('alpha'), { ...row('manual'), manualToolCache: true, catalogTtl: ttlMs }])
   const { definition } = f.definitions.get('mcp')
   const exec = execution(f.agent())
   assert.deepEqual((await definition.execute({ ...search, server: 'alpha' }, exec)).tools, [lookup])
-  f.setNow(start + ttlMs + 1)
+  assert.deepEqual((await definition.execute({ ...search, server: 'manual' }, exec)).tools, [manualLookup])
+  f.setNow(start + 2 * ttlMs + 1)
   f.setReader(() => [catalogTool('new')])
-  const updated = { server: 'alpha', tool: publicName('alpha', 'new'), description: 'new' }
-  assert.deepEqual((await definition.execute({ ...search, server: 'alpha' }, exec)).tools, [updated])
-  const manual = (await definition.execute({ ...search, server: 'manual' }, exec)).tools
-  assert.equal(manual[0].tool, publicName('manual', 'new'))
-  f.setNow(start + 2 * ttlMs)
-  f.setReader(() => [catalogTool('newer')])
-  assert.deepEqual((await definition.execute({ ...search, server: 'manual' }, exec)).tools, manual)
-  assert.deepEqual(f.reads.map(({ server }) => server), ['alpha', 'alpha', 'manual'])
+  // alpha 没声明 TTL：时间过去多久都继续复用，直到下一次真正连接或显式刷新。
+  assert.deepEqual((await definition.execute({ ...search, server: 'alpha' }, exec)).tools, [lookup])
+  assert.deepEqual((await definition.execute({ ...search, server: 'manual' }, exec)).tools, [manualLookup])
+  assert.deepEqual(f.reads.map(({ server }) => server), ['alpha', 'manual'])
   assert.deepEqual(f.mounts, [])
 })
 

@@ -165,7 +165,7 @@ test('v2 缓存只重放匹配的匿名清单，TTL 到期时仅手动模式可�
   assert.equal(cacheFile().endsWith('dsh-toolkit-skills-mcp.tool-cache.json'), true)
 })
 
-test('没有有效 TTL 的清单只能手动保存，身份未知时连手动模式也不落盘', async () => {
+test('没有声明 TTL 的清单视为一直有效，身份未知时仍不落盘', async () => {
   const file = join(home, 'manual.json')
   const target = server()
   const key = cacheKey(target)
@@ -174,14 +174,25 @@ test('没有有效 TTL 的清单只能手动保存，身份未知时连手动模
   const cache = createToolCache({ file })
   await cache.load()
   await cache.put(key, fingerprint, anonymous, data, false)
-  assert.equal(cache.get(key, fingerprint, anonymous, true, capturedAt), null)
-  await cache.put(key, fingerprint, anonymous, data, true)
+  // 未声明 TTL ≠ 立刻过期：服务器只是没承诺缓存多久，失效时机是下一次真正连接。
   const again = createToolCache({ file })
   await again.load()
-  assert.equal(again.get(key, fingerprint, anonymous, false, capturedAt), null)
-  assert.equal(again.get(key, fingerprint, anonymous, true, capturedAt + ttlMs)?.ttlMs, null)
+  assert.equal(again.get(key, fingerprint, anonymous, false, capturedAt)?.capturedAt, capturedAt)
+  assert.equal(again.get(key, fingerprint, anonymous, false, capturedAt + 365 * ttlMs)?.capturedAt, capturedAt)
+  assert.equal(again.get(key, fingerprint, null, true, capturedAt), null)
   await again.put(key, fingerprint, null, data, true)
   assert.deepEqual(JSON.parse(await readFile(file, 'utf8')).entries, {})
+})
+
+test('协议声明 TTL=0 的清单仍然立即过期', async () => {
+  const file = join(home, 'zero-ttl.json')
+  const target = server()
+  const key = cacheKey(target)
+  const fingerprint = fingerprintOf(target)
+  const cache = createToolCache({ file })
+  await cache.load()
+  await cache.put(key, fingerprint, anonymous, { ...snapshot(), ttlMs: 0 }, false)
+  assert.equal(cache.get(key, fingerprint, anonymous, false, capturedAt), null)
 })
 
 test('旧版磁盘格式即使指纹匹配也不重放', async () => {
@@ -224,6 +235,9 @@ test('无法短连接读取清单时，只预热一次、抄完清单立刻断�
   assert.ok(registry.definitions.has('mcp__alpha__search'), '抄下来的清单仍然注册了代理')
   runtime.dispose()
   await cache.flush()
+  const persisted = JSON.parse(await readFile(file, 'utf8'))
+  assert.equal(Object.values(persisted.entries)[0].ttlMs, null, '不编造协议没给的 24h TTL')
+  assert.equal(Object.values(persisted.entries)[0].cacheScope, null)
 
   // 下一次启动：磁盘缓存命中，一次连接都不该发生。
   const reloaded = createToolCache({ file })

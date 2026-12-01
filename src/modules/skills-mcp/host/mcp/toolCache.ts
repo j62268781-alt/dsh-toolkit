@@ -27,7 +27,10 @@ export function cacheFile() {
 }
 
 export function catalogFresh(entry: CatalogSnapshot, manual: boolean, now: number) {
-  return now >= entry.capturedAt && (manual || (entry.ttlMs !== null && now - entry.capturedAt < entry.ttlMs))
+  // 协议没声明 TTL 不等于「立刻过期」：服务器只是没承诺这份清单能缓存多久，而我们的失效
+  // 时机是「下一次真正连接时刷新」。把它当 0 会让这类服务器每次启动都重连一次，懒加载
+  // 就白做了。ttlMs === 0 仍按协议理解为立即失效。
+  return now >= entry.capturedAt && (manual || entry.ttlMs === null || now - entry.capturedAt < entry.ttlMs)
 }
 
 function diskEntry(value: any): value is DiskEntry {
