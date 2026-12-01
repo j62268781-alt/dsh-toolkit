@@ -246,7 +246,7 @@ test('Skills host split activates routes, adopts agents, reconnects projects and
     name: 'isolate-optional-runtime',
     setup(builder) {
       builder.onResolve({ filter: /^@deepseek-ai\/dsh-mcp-client$/ }, () => ({ path: 'mcp-client', namespace: 'fixture' }))
-      builder.onLoad({ filter: /.*/, namespace: 'fixture' }, () => ({ contents: `export const name = '@deepseek-ai/dsh-mcp-client'; export function apply() {}; export const inject = []; export const Config = undefined;` }))
+      builder.onLoad({ filter: /.*/, namespace: 'fixture' }, () => ({ contents: `export const name = '@deepseek-ai/dsh-mcp-client'; export function apply() {}; export const inject = []; export const Config = undefined; export function createMcpToolDefinition(ctx, options) { return { name: options.name, description: options.description, parameters: options.inputSchema, output: { schema: options.outputSchema }, execute: async () => ({ isError: false, value: {} }) } };` }))
       // The importer is a resolved path, so it carries the real extension (.ts under
       // the TypeScript tree). Accept both rather than pinning one.
       builder.onResolve({ filter: /^\.\/sdk\.js$/ }, (args) => /[/\\]mcp[/\\]oauth[/\\]controller\.(?:js|ts)$/.test(args.importer)
@@ -354,16 +354,21 @@ test('Skills host split activates routes, adopts agents, reconnects projects and
   reconcile.callback()
   reconcile.callback()
   // A forced reconciliation runs after the first read of the initially empty tool cache.
+  // The lazy server also drops its connection again as soon as the catalog is copied, so
+  // wait for that dispose rather than only for the "connected" log line.
   const deadline = Date.now() + 1000
-  while (lazyOutcome === undefined && Date.now() < deadline) {
+  while ((lazyOutcome === undefined || disposed.length < 2) && Date.now() < deadline) {
     await new Promise(setImmediate)
   }
   assert.equal(lazyOutcome, 'connected')
   assert.deepEqual(installed.map(({ serverName }) => serverName), ['project', 'project', 'lazy-project'])
+  // Reconnect drops the old project instance, then the lazy warm-up harvests the catalog and
+  // disconnects — that second dispose belongs to the warm-up, not to the teardown below.
+  assert.deepEqual(disposed, ['project', 'lazy-project'])
   dispose()
   assert.equal(routes.size, 0)
   assert.equal(listeners.size, 0)
   assert.equal(timers.size, 0)
   assert.equal(tools.register, originalRegister)
-  assert.deepEqual(disposed, ['project', 'project', 'lazy-project'])
+  assert.deepEqual(disposed, ['project', 'lazy-project', 'project'])
 })
